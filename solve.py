@@ -6,6 +6,7 @@ import csv
 import hashlib
 import json
 import os
+import shutil
 import sys
 import time
 
@@ -75,6 +76,53 @@ def select_inputs(args, entries):
     return [entries[args.case - 1]]
 
 
+def prepare_solver(methods, need_dart=False):
+    """Check only the selected methods, then build the shared adapter once."""
+    import FgLET
+
+    missing = []
+    if 'LocalTD' in methods or need_dart:
+        dart = FgLET._find_flet_dart_executable()
+        if dart:
+            # Pass the same driver to the separate two-stage process.
+            os.environ['FLET_DART_BIN'] = str(Path(dart).resolve())
+        else:
+            missing.append('RunFLETDART.run (FLET_DART_BIN)')
+    if 'GlobalTD' in methods and not FgLET._find_flet_global_td_executable():
+        missing.append('RunFLETGlobalTD.run (FLET_GLOBAL_TD_BIN)')
+    if missing:
+        raise ValueError('Missing executable(s) ' + ', '.join(missing) +
+                         '. Follow baselines/README.md to build the fLET drivers.')
+    if not need_dart and not any(METHODS[m].startswith('MILP') for m in methods):
+        return
+    binary = ROOT / 'cp_milp_cplex_solver'
+    if not binary.exists() or binary.stat().st_mtime < (ROOT / 'cp_milp_cplex_solver.cpp').stat().st_mtime:
+        home = Path(os.environ.get('FGLET_CPLEX_HOME', '~/cplex')).expanduser().resolve()
+        required = ['cplex/include/ilcplex/ilocplex.h', 'concert/include/ilconcert/iloenv.h',
+                    'cplex/lib/x86-64_linux/static_pic/libcplex.a',
+                    'cplex/lib/x86-64_linux/static_pic/libilocplex.a',
+                    'concert/lib/x86-64_linux/static_pic/libconcert.a']
+        for item in required:
+            if not (home / item).is_file():
+                raise ValueError(f'Missing {home / item}. Set FGLET_CPLEX_HOME to the '
+                                 'CPLEX Studio directory containing cplex/ and concert/.')
+        if not shutil.which('g++'):
+            raise ValueError('Install g++ to build the CPLEX adapter.')
+        os.environ['FGLET_CPLEX_HOME'] = str(home)
+        print('Building the CPLEX adapter with g++ ...', flush=True)
+    FgLET._compile_cp_milp_cplex_solver()
+
+
+def result_status(method, solution, raw, timeout):
+    """A schedulable fLET return alone gives no certificate of optimality."""
+    if method.startswith('fLET') and raw == 'optimal':
+        elapsed = solution.get('solver_time_sec')
+        if elapsed is not None and float(elapsed) >= timeout:
+            return 'budget-limited-feasible'
+        return 'feasible'
+    return raw
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--base-dir',type=Path,help='input directory, defaults to benchmarks/exp_bench_more')
@@ -88,7 +136,7 @@ def main(argv=None):
     group.add_argument('--input',type=Path,help='standalone YAML DAG, e.g. "benchmarks/RTSS 21.yaml"')
     p.add_argument('--methods',choices=METHODS,nargs='+',default=['Lyr-EdgeJob'])
     p.add_argument('--threads',type=int,default=1)
-    p.add_argument('--timeout',type=int,default=30,help='solver time limit in seconds per optimization')
+    p.add_argument('--timeout',type=int,default=30,help='seconds per solver call (a layered run can make several calls)')
     p.add_argument('--out',type=Path,default=Path('runs/one'))
     a=p.parse_args(argv)
     if a.timeout<1 or a.threads<1 or len(a.methods)!=len(set(a.methods)):
@@ -109,16 +157,16 @@ def main(argv=None):
         print(f"{len(entries)} file{'s' if len(entries) != 1 else ''}, {len(selected)} selected per method")
         return 0
     out=a.out.resolve()
+    if out.exists():
+        p.error(f'{out} already exists. Give --out a new path to preserve earlier results.')
     os.chdir(ROOT)
     os.environ.setdefault('MPLCONFIGDIR',str(out.parent/'mpl-cache'))
     import FgLET
     from synthetic.solution_metrics import evaluate
-    if any(k.startswith('fLET') for k in map(METHODS.get,a.methods)):
-        if (('GlobalTD' in a.methods and not FgLET._find_flet_global_td_executable()) or
-                ('LocalTD' in a.methods and not FgLET._find_flet_dart_executable())):
-            p.error('Build the optional LET_OPT baselines first. See baselines/README.md.')
-    if any(k.startswith('MILP') for k in map(METHODS.get,a.methods)):
-        FgLET._compile_cp_milp_cplex_solver()
+    try:
+        prepare_solver(a.methods)
+    except (ValueError, OSError, RuntimeError) as exc:
+        p.error(str(exc))
     out.mkdir(parents=True,exist_ok=False)
     failures=0
     with (out/'inputs.csv').open('w',newline='') as stream:
@@ -146,12 +194,16 @@ def main(argv=None):
                 rec['wall_seconds']=time.perf_counter()-start
                 summary,debug=FgLET._split_benchmark_result(result,int(row['n_tasks']),int(row['max_in_out']),file)
                 solution=debug.get(m+'_record') or {}
-                status=solution.get('status',summary.get(m+'_status','unknown'))
+                raw=solution.get('status',summary.get(m+'_status','unknown'))
+                status=result_status(m,solution,raw,a.timeout)
                 reported = summary.get('opt_maxTD_' + m)
-                rec.update(summary=summary, solution=solution, status=status,
+                rec.update(summary=summary, solution=solution, status=status, raw_status=raw,
                            default_td=summary['orig_maxTD'] / scale,
                            reported_td=reported / scale if reported is not None else None)
-                if not solution or rec['reported_td'] is None or status in {'error','solver-error','skipped','python-timeout'}:
+                if not solution or rec['reported_td'] is None or status in {
+                    'error', 'solver-error', 'skipped', 'python-timeout', 'parse-error',
+                    'unschedulable', 'missing-executable', 'missing-da-bound-support'
+                }:
                     failures+=1
                 else:
                     rec.update(evaluate(file,m,solution))
@@ -166,6 +218,7 @@ def main(argv=None):
                 print(tag,exc,file=sys.stderr)
             rec.setdefault('wall_seconds',time.perf_counter()-start)
             (out/(tag+'.json')).write_text(json.dumps(FgLET._json_safe_debug_record(rec),default=str,indent=2)+'\n')
+    print(f'{len(selected) * len(a.methods)} attempts, {failures} failed checks or missing solutions. Results in {out}')
     return int(failures>0)
 
 

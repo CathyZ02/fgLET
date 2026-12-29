@@ -27,9 +27,12 @@ def build(out, jobs=4):
         str(w.HERE/'fixed_wcrt_probe.cpp'),'-L'+str(build_dir),'-Wl,-rpath,'+str(build_dir),
         '-lLET_OPT','-o',str(solver/'fixed_wcrt_probe')])
     for index,cmd in enumerate(commands):
-        print('BUILD',index,flush=True)
-        with (out/f'build_{index}.log').open('w') as stream:
-            subprocess.run(cmd,stdout=stream,stderr=subprocess.STDOUT,check=True)
+        log=out/f'build_{index}.log'
+        print(f'Build step {index+1}/{len(commands)}. Log at {log}',flush=True)
+        with log.open('w') as stream:
+            result=subprocess.run(cmd,stdout=stream,stderr=subprocess.STDOUT)
+        if result.returncode:
+            raise SystemExit(f'Native build failed. Inspect {log} for compiler diagnostics.')
     paths={name:str(build_dir/'RunSingleFile'/name) for name in
            ['RunFLETDART.run','RunFLETGlobalTD.run','RunPaperExampleRTDA.run']}
     paths.update({name:str(solver/name) for name in ['cp_milp_cplex_solver','fixed_wcrt_probe']})

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verified WATERS input interfaces and opt-in formal experiment commands."""
+"""Check the WATERS task model or run its offline optimization."""
 from __future__ import annotations
 import argparse
 import copy
@@ -213,9 +213,14 @@ def prepare(path,out):
 def main():
     if len(sys.argv)>1 and sys.argv[1] in ('prepare-run','start','status','stop','retry','finalize'):
         import workflow
-        workflow.main()
+        try:
+            workflow.main()
+        except (ValueError, RuntimeError) as exc:
+            raise SystemExit(f'WATERS error: {exc}') from None
         return
-    parser=argparse.ArgumentParser(description=__doc__)
+    parser=argparse.ArgumentParser(description=__doc__,
+        epilog='Optimization commands: prepare-run, start, status, stop, retry, finalize. '
+               'Use COMMAND --help for options. See benchmarks/WATERS.md for the full sequence.')
     sub=parser.add_subparsers(dest='command',required=True)
     for command in ('validate','prepare'):
         p=sub.add_parser(command);p.add_argument('--input',type=Path,default=INPUT)

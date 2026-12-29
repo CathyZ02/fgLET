@@ -52,8 +52,10 @@ def prepare(raw, out, fetch, reads):
     cfg = yaml.safe_load((HERE/'t1.yaml').read_text())
     G = cfg['graph']
     if not reads.is_file():
-        raise FileNotFoundError(reads)
-    raw.mkdir(exist_ok=True, mode=0o700)
+        raise SystemExit(f"Missing {reads}. Generate the read table with methods/board.py first.")
+    if out.exists():
+        raise SystemExit(f"{out} already exists. Choose a new board directory.")
+    raw.mkdir(parents=True, exist_ok=True, mode=0o700)
     for line in (HERE/'public.sha256').read_text().splitlines():
         pin, name = line.split()
         src = raw/name
@@ -65,6 +67,8 @@ def prepare(raw, out, fetch, reads):
             if hashlib.sha256(blob).hexdigest() != pin:
                 raise ValueError(name)
             src.write_bytes(blob)
+        if not src.is_file():
+            raise SystemExit(f"Missing {src}. Supply the pinned inputs or use --fetch.")
         if digest(src) != pin:
             raise ValueError(name)
     info = (raw/'info.txt').read_text()
@@ -86,7 +90,7 @@ def prepare(raw, out, fetch, reads):
     stamps[1] = stamps[2] = list(map(max, stamps[1], stamps[2]))
     with (raw/'Execution_times.csv').open() as f:
         costs = list(csv.DictReader(f))
-    out.mkdir(mode=0o700)
+    out.mkdir(parents=True, mode=0o700)
     shutil.copyfile(reads,out/'reads.csv')
     for filename in ('t1.yaml','main.cpp','run.sh','kdb_kernel.hpp'):
         shutil.copyfile(HERE/filename, out/filename)
@@ -138,3 +142,4 @@ if __name__ == '__main__':
     arg.add_argument('--reads', type=Path, required=True, help='read table produced by methods/board.py or methods/compare.py')
     a = arg.parse_args()
     prepare(a.raw, a.out, a.fetch, a.reads)
+    print("Prepared", a.out)

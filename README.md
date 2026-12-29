@@ -1,48 +1,84 @@
-# fgLET binary SDK
+# fgLET
 
-This repository implements fine-grained Logical Execution Time (fgLET) for periodic task graphs. The optimizer chooses which producer version each input reads. The goal is to reduce time disparity (TD) across source timestamps while bounding maximum data age (MDA).
+Fine-grained Logical Execution Time (fgLET) chooses which producer version each input reads. It reduces **time disparity (TD)** across source timestamps while bounding **maximum data age (MDA)**.
 
-## Embedded Implementation on NVIDIA Jetson Orin NX
+[Quick start](#start-with-a-small-example) · [Run by figure number](#run-by-figure-number) · [All experimental plots](plots/README.md) · [C/C++ API](#call-fglet-from-c-or-c) · [WATERS 2019](benchmarks/WATERS.md) · [Jetson Orin NX](#embedded-implementation-on-nvidia-jetson-orin-nx) · [Solver guide](docs/RUNNING.md)
 
-The [embedded](embedded/) directory contains two C++ programs for measuring fgLET on the Jetson Orin NX. Both execute the communication operations on the board and simulate the application workload.
-
-| Case study | What the program measures | C++ source | Run on Jetson |
-|---|---|---|---|
-| **WATERS 2019** | I/O time and deadline misses for LET and fgLET across six cores, with one high-priority I/O thread per core under `SCHED_FIFO`. | [runtime.cpp](embedded/waters/runtime.cpp) | [Build and run](embedded/waters/README.md) |
-| **PX4-RT T1** | Input reads and output publication for defLET, 1L-EdgeJob and Lyr-EdgeJob on a nine-task flight-control graph using KDBench traces. | [main.cpp](embedded/px4rt9/main.cpp) | [Prepare traces and run](embedded/px4rt9/README.md) |
-
-Prepare the inputs on an x86-64 Linux host. Transfer the generated directory to the Jetson and build the C++17 program there with `g++`. The board programs require neither CPLEX nor the x86-64 shared libraries. Each guide includes instructions for checking the recorded measurements.
+This repository includes the optimizers, workload generator, case studies, plotting scripts and **two C++ implementations for the NVIDIA Jetson Orin NX**. Synthetic DAGs and experimental results are generated locally. A short run checks the workflow. The values in the paper depend on the original inputs, solver limits and hardware.
 
 ## Start with a small example
 
-Run the commands from the project root on x86-64 Linux with glibc 2.34 or later and standard CPython 3.13 with the GIL. The four graphs in [studies/small/inputs](studies/small/inputs/) can be solved by exhaustive search with Python 3.13 and the standard library.
+Run the commands from the project root. The first example uses only the Python standard library.
 
 ~~~sh
-python3 studies/small/enumerate.py
+python3 studies/small/enumerate.py --summary
 ~~~
 
-Install the [dependencies](requirements.txt) for the generator and the main solver. Check the installation and a bundled task model without a CPLEX license.
+This enumerates the feasible read assignments on [four small graphs](studies/small/inputs/). Check the first two rows. On `cascade`, restricting the candidate edges costs 3 ms of TD at the tighter MDA limit. Both methods reach zero TD when the limit is relaxed.
+
+| Graph | MDA limit (ms) | Joint TD (ms) | AllJoint TD (ms) |
+|---|---:|---:|---:|
+| cascade | 13 | 3 | 0 |
+| cascade | 16 | 0 | 0 |
+
+## Set up Python
+
+Use an **x86-64 Linux** host with glibc 2.34 or later and **CPython 3.13** with the GIL enabled. Create the environment once. The local checks need no CPLEX installation, Jetson or downloaded task data.
 
 ~~~sh
 python3.13 -m venv .venv
 . .venv/bin/activate
 python3 -m pip install -r requirements.txt
 python3 verify.py
-python3 solve.py --input 'benchmarks/RTSS 21.yaml' --check-inputs
 ~~~
+
+Look for `Local checks passed.` In a new shell, activate the same environment with `. .venv/bin/activate`.
+
+## Choose an experiment
+
+| Goal | Start here | Extra requirements |
+|---|---|---|
+| Check memory limits on a three-task graph | `python3 waters/capacity/optimizer.py --age-us 27000 --bytes 18000` | None |
+| Recompute WATERS response times | `python3 experiments/waters2019_verified/run.py validate` | None |
+| Plot scalability and storage (Figs. 6–7) | [Set up CPLEX](#run-the-optimizer), then [run by figure number](#run-by-figure-number) | CPLEX and g++ |
+| Compare fLET and fgLET and vary the MDA guard (Figs. 5, 9–10) | [Build fLET](baselines/README.md), then [choose the figure numbers](#run-by-figure-number) | CPLEX and fLET drivers |
+| Plot verified TD losses (Fig. 8) | [Read the required columns](plots/README.md#figure-8) | Joint and AllJoint bounds CSV |
+| Run the WATERS optimization and capacity sweep (Figs. 12–14) | [Run WATERS](benchmarks/WATERS.md#run-the-optimization) | CPLEX and prepared LET_OPT sources |
+| Measure communication on hardware | [Jetson instructions](#embedded-implementation-on-nvidia-jetson-orin-nx) | See each case study |
 
 ## Run the optimizer
 
-This SDK distributes the 1L and layered optimizers in `libfglet.so` and the Joint model in `scripts/jsa_candidate_global_model.so`. The optimizer source code and CPLEX are not included.
-
-For the MILP methods, install IBM ILOG CPLEX Studio with Concert and a C++ compiler on Linux x86-64. Set `FGLET_CPLEX_HOME` to the directory containing `cplex/` and `concert/`. The first solve builds the native adapter.
+Use a Linux x86-64 host with g++ and IBM ILOG CPLEX Studio including Concert. Set `FGLET_CPLEX_HOME` to the directory containing `cplex/` and `concert/`. Adjust the first line for your installation.
 
 ~~~sh
 export FGLET_CPLEX_HOME="$HOME/cplex"
-python3 solve.py --input 'benchmarks/RTSS 21.yaml' --methods 1L-EdgeJob Lyr-EdgeJob --out runs/rtss
 ~~~
 
-Each run writes an input list and a JSON file per method and graph. Check the solver status and scheduling window before comparing TD and MDA. [Running the experiments](docs/RUNNING.md) explains the output fields, baseline setup, batch runs and plots.
+### Run by figure number
+
+**Each number after [`reproduce.py`](reproduce.py) is a figure number in the paper.** Choose one command below. The script generates the inputs, runs the required optimizations, checks the results and saves each requested plot as **PDF and PNG**.
+
+~~~sh
+python3 reproduce.py 6            # Figure 6 only
+python3 reproduce.py 6 7          # Figures 6 and 7
+python3 reproduce.py 5 6 7 9 10   # All five synthetic plots, requires fLET
+~~~
+
+**Open `runs/synthetic/figures/` after the first run.** The script prints the output directory and uses a new one on each subsequent run, such as `runs/synthetic-2/figures/`.
+
+| Paper figure | What the plot shows | PDF file (PNG also saved) |
+|---|---|---|
+| 5 | Comparison of six optimization methods | `eval_results_2x2_jsa.pdf` |
+| 6 | Lyr-EdgeJob scalability | `fair_scale.pdf` |
+| 7 | Static buffer memory overhead | `m4d_sbp_memory_overhead_2x2.pdf` |
+| 9 | Two-stage optimization at λ = 0 | `m4b_two_stage_td_mda.pdf` |
+| 10 | TD and MDA as the guard is relaxed | `m4b_td_vs_lambda_dual_axis.pdf` |
+
+**The default is a small test run.** It uses four ten-task DAGs and a four-second limit per solver call. The plotted values will differ from the paper. See [running the full workload](docs/RUNNING.md#use-an-existing-generated-set) to change the inputs and time limit.
+
+The script builds the CPLEX adapter on first use. Figures 5, 9 and 10 also need the [fLET drivers](baselines/README.md). Request multiple figures together to share inputs and solver results. Add `--dry-run` to preview the commands. Each run records them in `commands.txt`.
+
+Figure 8 and Figures 12–14 use separate data and commands. See the [figure guide](plots/README.md) for those plots and for redrawing existing results.
 
 ## Call fgLET from C or C++
 
@@ -62,25 +98,31 @@ A successful call returns 0 and a UTF-8 JSON record. Read `status`, `paper_td_ms
 
 ## Generate synthetic workloads
 
-The repository includes the generator. Pre-generated synthetic workloads and experimental results are not included.
+The short runs above keep inputs in their own directories. To generate the full default set separately, preview the settings, generate the files and validate them.
 
 ~~~sh
 python3 scripts/generate_exp_bench.py --dry-run
 python3 scripts/generate_exp_bench.py
 python3 solve.py --check-inputs --all
-python3 solve.py --dag-id 0 --out runs/example
 ~~~
 
-By default the [generator](scripts/generate_exp_bench.py) writes 100 DAGs in each of 16 parameter groups under `benchmarks/exp_bench_more/`. The first three commands require only Python and the dependencies above. [Smaller runs and custom seeds](docs/RUNNING.md#generate-inputs) are supported.
+Expect 16 parameter groups of 100 DAGs in `benchmarks/exp_bench_more/`. These commands do not start a solver. See [batch runs and custom seeds](docs/RUNNING.md#generate-inputs) before launching a large experiment.
 
-## Benchmark guide
+## Embedded Implementation on NVIDIA Jetson Orin NX
 
-| Model | What to run |
-|---|---|
-| RTSS 2021, [original](<benchmarks/RTSS 21.yaml>) and [rounded](<benchmarks/RTSS 21_rounded.yaml>) periods | Compare the effect of period resolution on the number of jobs per hyperperiod with [solve.py](solve.py). |
-| [WATERS 2019](benchmarks/WATERS.md) | Check response times on six cores, run the optimizers or prepare the [embedded communication test](embedded/waters/README.md). |
-| [PX4-RT T1](embedded/px4rt9/README.md) | Generate read tables for the nine-task flight-control graph. Device measurements use the public scenario linked in the guide. |
-| [Small graphs](studies/small/inputs/) | Compare Joint and AllJoint by enumeration. The [four-task example](studies/small/check_proposition.py) checks the candidate-edge restriction. |
-| [Three-task memory example](waters/capacity/optimizer.py) | Minimize TD subject to age and communication storage limits. |
+Both programs execute the communication operations on the board and simulate application computation. Prepare the inputs on an x86-64 Linux host. Transfer the generated directory to the Jetson and build the C++17 program there with `g++`. Only the host needs CPLEX.
 
-[Core library](libfglet.so) · [Joint MILP](scripts/jsa_candidate_global_model.so) · [Two-stage search](scripts/run_jsa_td_mda_tradeoff.py) · [fLET drivers](baselines/README.md) · [Source and input provenance](NOTICE.md)
+| Program | Measurements | Step-by-step instructions |
+|---|---|---|
+| [WATERS 2019 · C++](embedded/waters/runtime.cpp) | LET and fgLET I/O time and deadline misses with one high-priority I/O thread per core across six cores | [Build, measure and check](embedded/waters/README.md) |
+| [PX4-RT T1 · C++](embedded/px4rt9/main.cpp) | Input reads and output publication for defLET, 1L-EdgeJob and Lyr-EdgeJob on a nine-task flight-control graph | [Prepare traces, measure and check](embedded/px4rt9/README.md) |
+
+To check the WATERS communication code on a Linux host with g++ and Python, run
+
+~~~sh
+python3 embedded/waters/prepare.py --zero-offsets --check
+~~~
+
+Expect `tag_errors=0` for both `let` and `fg`. The host test uses zero read offsets and checks version ordering. Timing and deadline measurements require the board procedure.
+
+[Solver CLI](solve.py) · [Joint MILP](docs/RUNNING.md#joint-and-two-stage-experiments) · [Two-stage search](scripts/run_jsa_td_mda_tradeoff.py) · [RTSS 2021 and solver output](docs/RUNNING.md#solve-and-interpret-the-output) · [Source and input provenance](NOTICE.md)

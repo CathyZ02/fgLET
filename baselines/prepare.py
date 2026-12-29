@@ -48,4 +48,7 @@ if __name__=='__main__':
     p.add_argument('sdk',type=Path)
     p.add_argument('--out',type=Path,default=HERE.parent/'LET_OPT')
     a=p.parse_args()
-    prepare(a.upstream,a.sdk,a.out)
+    try:
+        prepare(a.upstream.expanduser().resolve(),a.sdk.expanduser().resolve(),a.out.expanduser().resolve())
+    except (OSError, ValueError) as exc:
+        p.error(f'{exc}. See baselines/README.md for the exact upstream revision and SDK layout.')

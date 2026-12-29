@@ -25,6 +25,36 @@ class WorkflowTests(unittest.TestCase):
         deps=[s for s in m if s.get('dependency')];self.assertEqual(len(deps),26)
         self.assertEqual({s['dependency'] for s in deps},{'fLET-DART'})
         self.assertEqual(m[-1]['kind'],'joint');self.assertEqual(m[-1]['group'],'C')
+    def test_paper_grid(self):
+        matrix=f.matrix(paper_grid=True)
+        self.assertEqual(len(matrix),51)
+        self.assertEqual(len({s['id'] for s in matrix}),51)
+        for granularity in ('Edge','EdgeJob'):
+            rows=[s for s in matrix if s.get('dependency') and s['granularity']==granularity]
+            self.assertEqual([float(s['lambda_value']) for s in rows],[k/20 for k in range(21)])
+    def test_missing_sources_leave_destination_available(self):
+        target=self.out/'new-run'
+        with patch.object(w,'ROOT',self.out):
+            with self.assertRaisesRegex(ValueError,'baselines/prepare.py'):
+                f.prepare(target)
+        self.assertFalse(target.exists())
+    def test_start_wait_reports_finished_issues(self):
+        cfg=self.config([dict(id='trial',kind='reference',method='trial',group='A')])
+        record=f.envelope(cfg,cfg['matrix'][0])
+        record['status']='no-incumbent'
+        w.write_json(f.record_path(self.out,'trial'),record)
+        entry=f.frozen_entry(self.out);entry.parent.mkdir(parents=True)
+        entry.write_text('''import json,os,sys,time
+from pathlib import Path
+out=Path(sys.argv[-1])
+(out/'controller.json').write_text(json.dumps(dict(pid=os.getpid())))
+time.sleep(.2)
+(out/'completion.json').write_text(json.dumps(dict(status='finished-with-issues',complete=True)))
+''')
+        f.start(self.out,wait=True)
+        result=f.status(self.out)
+        self.assertTrue(result['complete'])
+        self.assertEqual(result['invalid_records'],{'trial':'no-incumbent'})
     def test_fractional_guard_preserves_integer_tick_feasible_set(self):
         for lam,expected in [('0',47),('0.3',62),('0.35',65),('1',100)]:
             effective,exact=f.guard_for({'mda_ticks':100},{'mda_ticks':47},lam)

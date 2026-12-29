@@ -1,11 +1,13 @@
-"""Prepare a six-core WATERS run from a fresh Lyr-EdgeJob solve."""
+"""Prepare a WATERS run or check both access modes on a Linux host."""
 import argparse
 from bisect import bisect_right
 import json
 from math import gcd
 from pathlib import Path
 import shutil
+import subprocess
 import sys
+import tempfile
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -83,14 +85,38 @@ def prepare(out, record):
                       *offsets,*maps[p],file=profiles)
     for name in ('runtime.cpp','check.py','run.sh'):
         shutil.copy2(HERE/name,out/name)
-    print("Prepared",out,"using",record or "zero read offsets (functional test only)")
+    print("Prepared",out,"using",record or "zero read offsets (functional test only)",flush=True)
+
+
+def check_access_modes(out, binary):
+    """Build and run functional tests without recording host timing data."""
+    subprocess.run(["g++", "-O3", "-std=c++17", "-Wall", "-Wextra", "-pthread",
+                    "runtime.cpp", "-o", binary], cwd=out, check=True)
+    for mode in ("let", "fg"):
+        subprocess.run([binary, mode, "test"], cwd=out, check=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("output", nargs="?", type=Path, help="New directory for board inputs")
+    parser.add_argument("--check", action="store_true",
+                        help="Compile and test LET and fgLET on Linux. Omit output for a temporary run.")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--record", type=Path, help="fgLET-Lyr-EdgeJob.json from the WATERS run")
     mode.add_argument("--zero-offsets", action="store_true",help="use the model alone to test the runtime")
     args = parser.parse_args()
-    prepare(args.output,args.record)
+    if args.output is None and not args.check:
+        parser.error("Specify a new output directory or use --check.")
+    if args.output is not None and args.output.exists():
+        parser.error(f"{args.output} already exists. Choose a new output directory.")
+    if args.record is not None and not args.record.is_file():
+        parser.error(f"Missing {args.record}. Run the WATERS optimization or use --zero-offsets --check.")
+    if args.check:
+        if not shutil.which("g++"):
+            parser.error("--check requires g++ with C++17 support.")
+        with tempfile.TemporaryDirectory(prefix="waters-") as tmp:
+            out = args.output or Path(tmp) / "pair"
+            prepare(out, args.record)
+            check_access_modes(out, Path(tmp).resolve() / "replay")
+    else:
+        prepare(args.output, args.record)

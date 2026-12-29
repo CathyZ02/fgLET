@@ -270,6 +270,12 @@ if __name__ == "__main__":
     arg = cli.parse_args()
     LIMIT = arg.limit
     output, source = arg.output.resolve(), arg.samples.resolve()
-    output.mkdir()
+    if output.exists():
+        cli.error(f"{output} already exists. Choose a new comparison directory.")
+    if not source.is_file() or digest(source) != EXEC_SHA:
+        cli.error("Provide the pinned Execution_times.csv from short_mission/scenario1.")
+    if not all(Path(path).is_file() for path in [*FLET.values(), BUILD / "libLET_OPT.so"]):
+        cli.error(f"Missing fLET drivers or library under {BUILD}. See baselines/README.md or set FGLET_FLET_BUILD.")
+    output.mkdir(parents=True)
     with tempfile.TemporaryDirectory(dir=output) as tmp:
         run(Path(tmp), output, source)

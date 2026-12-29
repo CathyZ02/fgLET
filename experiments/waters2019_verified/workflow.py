@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Frozen, process-isolated W-C execution. No manuscript or old run is changed."""
+"""Build and run the WATERS 2019 optimization from a frozen source snapshot."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import datetime
@@ -34,20 +34,27 @@ def frozen_entry(out):return Path(out)/'code_snapshot/experiments/waters2019_ver
 def record_path(out,key):return Path(out)/'records'/f'{key}.json'
 
 
-def matrix():
+def matrix(paper_grid=False):
+    grid = [f"{k/20:.2f}".rstrip("0").rstrip(".") for k in range(21)] if paper_grid else LAMBDA
     rows=[dict(id='defLET',kind='reference',method='defLET',group='A')]
     rows += [dict(id='fLET-'+m,kind='flet',method='fLET-'+m,objective=m,group='A') for m in ('DART','LocalTD','GlobalTD')]
     rows += [dict(id=f'fgLET-{scope}-{g}',method=f'fgLET-{scope}-{g}',kind='fglet',scope=scope,granularity=g,group='A')
              for scope in ('1L','Lyr') for g in ('Edge','EdgeJob')]
     rows += [dict(id=f'two-stage-{g}_lambda_{float(lam):.2f}'.replace('.','p'),method=f'fLET-DART → fgLET-Lyr-{g}',
                   kind='two-stage',scope='Lyr',granularity=g,lambda_value=lam,group='B',dependency='fLET-DART')
-             for lam in LAMBDA for g in ('Edge','EdgeJob')]
+             for lam in grid for g in ('Edge','EdgeJob')]
     rows += [dict(id='fgLET-Joint-EdgeJob',method='fgLET-Joint-EdgeJob',kind='joint',group='C')]
     return rows
 
 
 def load_config(out,verify=True):
-    out=Path(out);config=read(out/'run_config.json');content={k:v for k,v in config.items() if k!='config_hash'}
+    out=Path(out)
+    if not (out/'run_config.json').is_file():
+        raise ValueError(f'No prepared optimization in {out}. Run prepare-run first.')
+    config=read(out/'run_config.json')
+    if 'matrix' not in config:
+        raise ValueError(f'{out} contains only the checked input. Use prepare-run with a new directory.')
+    content={k:v for k,v in config.items() if k!='config_hash'}
     if digest(content)!=config['config_hash']:raise ValueError('Frozen run_config changed')
     if verify:
         for rel,expected in config['files'].items():
@@ -82,9 +89,35 @@ def running(out):
     except FileNotFoundError:return False
 
 
-def prepare(out,timeout=1000,threads=64,workers=2,jobs=6):
+def check_build_inputs():
+    """Report missing native prerequisites before creating a run directory."""
+    base = w.ROOT / 'LET_OPT'
+    sources = ('CMakeLists.txt', 'RunSingleFile/FixedWCRTInput.h',
+               'RunSingleFile/RunFLETDART.cpp', 'RunSingleFile/RunFLETGlobalTD.cpp',
+               'RunSingleFile/RunPaperExampleRTDA.cpp', 'TaskData/test_PaperExample2Chain_v2.csv')
+    if any(not (base / name).is_file() for name in sources):
+        raise ValueError('WATERS needs the prepared LET_OPT sources. From the project root, run '
+                         'python3 baselines/prepare.py "$LET_SOURCE" "$FGLET_CPLEX_HOME" '
+                         '(see baselines/README.md).')
+    sdk = base / 'CPLEX'
+    required = ('cplex/include/ilcplex/ilocplex.h', 'concert/include/ilconcert/iloenv.h',
+                'cplex/lib/x86-64_linux/static_pic/libcplex.a',
+                'cplex/lib/x86-64_linux/static_pic/libilocplex.a',
+                'concert/lib/x86-64_linux/static_pic/libconcert.a')
+    missing = [name for name in required if not (sdk / name).is_file()]
+    if not os.access(sdk / 'cplex/bin/x86-64_linux/cplex', os.X_OK):
+        missing.append('cplex/bin/x86-64_linux/cplex (executable)')
+    if missing:
+        raise ValueError(f'Check the LET_OPT/CPLEX link to {sdk.resolve()}. Missing ' + ', '.join(missing))
+    for tool in ('cmake', 'g++'):
+        if not shutil.which(tool):
+            raise ValueError(f'Install {tool} and make it available on PATH before prepare-run.')
+
+
+def prepare(out,timeout=1000,threads=64,workers=2,jobs=6,paper_grid=False):
     out=Path(out).resolve()
-    if out.exists():raise ValueError('Use a new timestamped run directory')
+    if out.exists():raise ValueError(f'{out} already exists. Use a fresh --run-dir or resume with start.')
+    check_build_inputs()
     fg,data,validation=w.validate_input();out.mkdir(parents=True)
     snapshot=out/'code_snapshot';snapshot.mkdir()
     files=[w.ROOT/'FgLET.py',w.ROOT/'libfglet.so',w.ROOT/'cp_milp_cplex_solver.cpp',w.INPUT,w.INSTRUCTIONS,
@@ -105,7 +138,9 @@ def prepare(out,timeout=1000,threads=64,workers=2,jobs=6):
     w.write_json(out/'validation.json',validation);w.write_json(out/'initial_configuration.json',w.configuration(fg))
     w.write_json(out/'deployment_map.json',{k:validation[k] for k in ('core_to_processor_id','priority_order','tasks')})
     env=os.environ.copy();env.update(PYTHONDONTWRITEBYTECODE='1',MPLCONFIGDIR=str(out/'mplcache'),OPENBLAS_NUM_THREADS='1')
-    subprocess.run([sys.executable,'-B',str(snapshot/'experiments/waters2019_verified/build.py'),'--run-dir',str(out),'--jobs',str(jobs)],env=env,check=True)
+    build=subprocess.run([sys.executable,'-B',str(snapshot/'experiments/waters2019_verified/build.py'),'--run-dir',str(out),'--jobs',str(jobs)],env=env)
+    if build.returncode:
+        raise RuntimeError('Build failed. After correcting the problem, prepare a fresh --run-dir.')
     binaries=read(out/'build_manifest.json')['paths']
     # Check the newly built, frozen baseline and fixed-WCRT interface once.
     import bridge as b
@@ -123,14 +158,14 @@ def prepare(out,timeout=1000,threads=64,workers=2,jobs=6):
         memory_limit_gib=64,build_limit_sec=600,postprocess_limit_sec=600,
         solver_hard_limit_sec=timeout+60,record_hard_limit_sec=timeout+1400,
         joint_max_variables=500000,joint_max_constraints=1000000,
-        binaries=binaries,matrix=matrix(),files={str(p.relative_to(out)):w.sha(p) for p in files},
+        binaries=binaries,matrix=matrix(paper_grid),files={str(p.relative_to(out)):w.sha(p) for p in files},
         environment={'python':sys.version,'executable':sys.executable,'cpu_count':os.cpu_count(),
                      'packages':{n:importlib.metadata.version(n) for n in ('numpy','scipy','pandas','matplotlib','PyYAML')},
                      'cplex_version':subprocess.check_output([str(w.ROOT/'LET_OPT/CPLEX/cplex/bin/x86-64_linux/cplex'),'-c','quit'],text=True).strip()},
         source_repository=str(w.ROOT), source_git_head=None, let_opt_git_head=None)
     config['config_hash']=digest(config);w.write_json(out/'run_config.json',config)
     (out/'records').mkdir();(out/'attempts').mkdir()
-    w.write_json(out/'completion.json',dict(status='prepared',complete=False,expected=35,terminal=0,valid=0,formal_experiment_started=False))
+    w.write_json(out/'completion.json',dict(status='prepared',complete=False,expected=len(config["matrix"]),terminal=0,valid=0,formal_experiment_started=False))
     print(out,flush=True);return out
 
 
@@ -296,7 +331,7 @@ def supervise(out):
     finally:lock.close()
 
 
-def start(out):
+def start(out,wait=False):
     out=Path(out).resolve();load_config(out)
     if running(out):raise ValueError('This run is already running')
     env=os.environ.copy();env.update(PYTHONDONTWRITEBYTECODE='1',OPENBLAS_NUM_THREADS='1',MPLCONFIGDIR=str(out/'mplcache'))
@@ -306,9 +341,20 @@ def start(out):
     # Startup handshake only, not experiment monitoring.
     for _ in range(100):
         path=out/'controller.json'
-        if path.exists() and read(path).get('pid')==process.pid and running(out):
-            print(f'Started PID {process.pid}: {out}',flush=True);return process.pid
-        if process.poll() is not None:raise RuntimeError('Controller failed at startup; see controller.log')
+        if path.exists() and read(path).get('pid')==process.pid:
+            print(f'Started PID {process.pid}. Progress log at {out / "controller.log"}',flush=True)
+            if wait:
+                try:
+                    code=process.wait()
+                except KeyboardInterrupt:
+                    raise SystemExit('Stopped waiting. The controller runs independently. Use status or stop.') from None
+                result=status(out)
+                if code or not result['complete']:
+                    raise SystemExit(f'Run stopped before completion. Inspect {out / "controller.log"}.')
+                if result['state']=='finished-with-issues':
+                    print(f'Check the solver and memory statuses in {out / "all_results.csv"}.',file=sys.stderr)
+            return process.pid
+        if process.poll() is not None:raise RuntimeError(f'Controller failed at startup. See {out / "controller.log"}.')
         time.sleep(.1)
     raise RuntimeError('Startup acknowledgement missing; inspect controller.log before retrying')
 
@@ -319,6 +365,8 @@ def status(out):
     active=running(out);completion=read(out/'completion.json')
     result=dict(state=completion['status'],running=active,terminal=terminal,expected=len(records),valid=valid,
                 invalid=terminal-valid,pending=len(records)-terminal,complete=completion.get('complete',False))
+    issues={r['id']:r['status'] for r in records if r and not r.get('valid')}
+    if issues:result['invalid_records']=issues
     if not active and completion['status']=='running':result['state']='interrupted-or-controller-stopped'
     current=[]
     if active:
@@ -332,7 +380,8 @@ def status(out):
 def retry(out,key):
     out=Path(out);config=load_config(out)
     if running(out):raise ValueError('Stop the run before retrying a terminal record')
-    spec=next(s for s in config['matrix'] if s['id']==key)
+    spec=next((s for s in config['matrix'] if s['id']==key),None)
+    if spec is None:raise ValueError(f'Unknown record ID {key}. Check all_results.csv.')
     targets=[spec]+([s for s in config['matrix'] if s.get('dependency')==key] if key=='fLET-DART' else [])
     for target in targets:
         p=record_path(out,target['id'])
@@ -348,8 +397,8 @@ def finalize(out):
     out=Path(out);config=load_config(out)
     records=[read_record(out,config,s) for s in config['matrix']]
     result=plot.finalize(out,config,records)
-    w.write_json(out/'completion.json',dict(status='finished' if result['all_valid'] else 'finished-with-issues' if result['terminal']==35 else 'incomplete',
-        complete=result['terminal']==35,formal_experiment_started=True,finished_at=now(),**result))
+    w.write_json(out/'completion.json',dict(status='finished' if result['all_valid'] else 'finished-with-issues' if result['terminal']==result['expected'] else 'incomplete',
+        complete=result['terminal']==result['expected'],formal_experiment_started=True,finished_at=now(),**result))
     return result
 
 
@@ -357,9 +406,14 @@ def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument('action',choices=['prepare-run','start','supervise','worker','status','stop','retry','finalize'])
     p.add_argument('--run-dir',type=Path,required=True);p.add_argument('--timeout',type=int,default=1000);p.add_argument('--threads',type=int,default=64)
     p.add_argument('--workers',type=int,choices=[1,2],default=2);p.add_argument('--jobs',type=int,default=6)
+    p.add_argument('--paper-grid',action='store_true',help='Prepare the full 21-point Figure 13 grid')
+    p.add_argument('--wait',action='store_true',help='Wait for start to finish and print the final status')
     p.add_argument('--id');p.add_argument('--attempt',type=Path);a=p.parse_args()
-    if a.action=='prepare-run':prepare(a.run_dir,a.timeout,a.threads,a.workers,a.jobs)
-    elif a.action=='start':start(a.run_dir)
+    if a.wait and a.action!='start':p.error('--wait requires start')
+    if a.paper_grid and a.action!='prepare-run':p.error('--paper-grid requires prepare-run')
+    if a.action=='retry' and not a.id:p.error('retry requires --id from the results table')
+    if a.action=='prepare-run':prepare(a.run_dir,a.timeout,a.threads,a.workers,a.jobs,a.paper_grid)
+    elif a.action=='start':start(a.run_dir,wait=a.wait)
     elif a.action=='supervise':supervise(a.run_dir)
     elif a.action=='worker':worker(a.run_dir,a.id,a.attempt)
     elif a.action=='status':status(a.run_dir)

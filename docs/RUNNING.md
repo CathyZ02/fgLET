@@ -2,6 +2,8 @@
 
 Use the standard CPython 3.13 interpreter on x86-64 Linux. Run these examples from the project root. The [README](../README.md) covers Python setup. Use a new output directory for each run. The generated input directory and the default run directories are excluded by [.gitignore](../.gitignore).
 
+For a short run from start to finish, choose a [command by figure number](../plots/README.md#synthetic-experiments). This guide covers custom inputs, individual optimizations, output interpretation and larger runs.
+
 ## Generate inputs
 
 This short example generates two ten-task graphs and validates them without a native solver.
@@ -24,6 +26,23 @@ The default batch has 16 groups of 100 files. The first group contains `dag_0.ya
 
 The generator requires an empty or absent output directory. To replace the default set, pass `--backup-to ../previous-inputs` with an unused path on the same filesystem. The generator finishes the new set before moving the previous directory. To try a different seed in parallel, use `--output-dir` and pass the corresponding `--base-dir` to the solver.
 
+### Use an existing generated set
+
+Pass the generator's output directory to `reproduce.py`. It reads the group sizes from `generation_summary.json` and processes **all DAGs** in that set. Check the size and selected methods with `--dry-run` first. The following example uses the two inputs generated at the start of this section and requires CPLEX.
+
+~~~sh
+python3 reproduce.py 6 7 --inputs runs/demo-inputs --timeout 30 --dry-run
+python3 reproduce.py 6 7 --inputs runs/demo-inputs --timeout 30 --out runs/custom
+~~~
+
+To plan a full synthetic run after generating the default set and installing fLET, use
+
+~~~sh
+python3 reproduce.py 5 6 7 9 10 --inputs benchmarks/exp_bench_more --timeout 1000 --out runs/full --dry-run
+~~~
+
+Remove `--dry-run` to execute the plan. This can be a long computation. The runner uses one solver thread and one worker per stage. The time limit applies to individual solver calls. A layered optimization may make several calls. For more control over resource limits and restarting, use the individual drivers below.
+
 ## Solve and interpret the output
 
 Install a licensed CPLEX Studio with the C++ Concert headers and the Linux x86-64 static libraries. The native adapters were tested with CPLEX Studio 22.1.1. The examples assume that `FGLET_CPLEX_HOME` points to the SDK directory. The solver compiles the adapters with g++ on first use.
@@ -31,10 +50,15 @@ Install a licensed CPLEX Studio with the C++ Concert headers and the Linux x86-6
 ~~~sh
 python3 solve.py --input 'benchmarks/RTSS 21.yaml' --out runs/exact
 python3 solve.py --input 'benchmarks/RTSS 21_rounded.yaml' --out runs/rounded
+~~~
+
+After generating the default set, solve its first graph with the four fgLET methods.
+
+~~~sh
 python3 solve.py --dag-id 0 --methods 1L-Edge 1L-EdgeJob Lyr-Edge Lyr-EdgeJob --threads 1 --timeout 30 --out runs/fglet
 ~~~
 
-The default method is Lyr-EdgeJob. The `--dag-id` option uses the number in the filename. The equivalent one-based selector for the first graph is `--case 1`. Use `--all` for every graph in the specified input directory. The time limit applies to each optimization. A batch may take considerably longer.
+The default method is Lyr-EdgeJob. The `--dag-id` option uses the number in the filename. The equivalent one-based selector for the first graph is `--case 1`. Use `--all` for every graph in the specified input directory. Choose an unused `--out` directory.
 
 The RTSS model with fractional periods uses three ticks per millisecond. Use the rounded model or generated integer-period DAGs for the [optional fLET baselines](../baselines/README.md).
 
@@ -50,48 +74,36 @@ Each output directory contains `inputs.csv` and one JSON file per attempt. Use t
 | `default_td` and `reported_td` | Default and optimizer-reported TD in milliseconds |
 | `paper_td_ms` and `paper_mda_ms` | TD and MDA reconstructed from the timestamps at the sink |
 | `window_check` and `replay_flags` | Scheduling-window check and other issues found while following the selected versions |
-| `solution` and `summary` | Native solver decisions and metrics. Use `ticks_per_ms` to interpret the model time axis. |
+| `solution` and `summary` | Native solver decisions and metrics. See the time units below. |
 
-Use the reconstructed sink metrics for comparisons. A method can optimize a local objective that differs from sink TD. Inspect the status before treating a feasible result as optimal. A failed solve or a flagged schedule returns a nonzero exit status and keeps the attempt record.
+Use the reconstructed sink metrics for comparisons. A `window_check` of `pass` with empty `replay_flags` means that the independent check found no violation of the modeled schedule. The fLET drivers report feasibility. For these drivers `solve.py` reports `budget-limited-feasible` when the recorded solver time reaches the limit, and `feasible` for an earlier successful return. The original driver value remains in `raw_status`. Neither label certifies an optimum.
+
+For generated DAGs, single-stage fgLET uses an integer millisecond grid and rounds execution times up to ticks when loading tasks. fLET and the two-stage workflow use finer timing for execution costs. The independent window check uses the execution times from the input YAML. Inspect `ticks_per_ms` for the input grid and `solution.time_scale` for native fLET decisions.
+
+A method can optimize a local objective that differs from sink TD. Inspect the status before treating a feasible result as optimal. A failed solve or a flagged schedule returns a nonzero exit status and keeps the attempt record.
 
 ## Joint and two-stage experiments
 
-These commands use the default generated set. The first checks the Joint formulation on a small graph. The second compares Joint and layered optimization on a single input.
+The first command checks the Joint formulation on a small graph. The second compares Joint and layered optimization on a single input from the default generated set. Figure 8 additionally requires [certified AllJoint bounds](../plots/README.md#figure-8).
 
 ~~~sh
 python3 scripts/check_jsa_candidate_global.py --timeout 5 --threads 1
 python3 scripts/run_jsa_candidate_global_ablation.py --task-counts 10 --samples-per-config 1 --max-cases 1 --timeout 5 --threads 1 --workers 1 --min-available-memory-gib 2 --output-dir runs/joint
-python3 scripts/plot_jsa_candidate_global_ablation.py --run-dir runs/joint
 ~~~
 
 With the [fLET drivers](../baselines/README.md) installed, run the two-stage search with the initial MDA limit. To examine the TD–MDA tradeoff, pass several values such as `--lambdas 0 0.25 0.5 0.75 1` in a new run.
 
 ~~~sh
 python3 scripts/run_jsa_td_mda_tradeoff.py --samples-per-config 1 --max-cases 1 --lambdas 0 --skip-global --timeout 5 --threads 1 --task-workers 1 --layered-workers 1 --min-available-memory-gib 2 --output-dir runs/sweep
-python3 scripts/plot_jsa_extension_preliminary.py --run-dir runs/sweep
 ~~~
 
-Both runners check available memory, swap and load before dispatch. The small examples use one worker at a time per stage. Set appropriate limits for larger runs. To continue an interrupted run, pass `--resume` with the same files, settings and output directory. After changing an input in place, choose a new directory because checkpoints use file paths.
+Both runners check available memory, swap and load before dispatch. The batch drivers can pause until resources become available. The examples above use one worker at a time per stage, at least 2 GiB available memory and the batch defaults of at most 8 GiB of total swap in use and a one-minute load of 120. Choose limits appropriate for your host with `--min-available-memory-gib`, `--max-swap-used-gib` and `--max-load`. The two-stage driver also accepts `--max-swap-growth-gib` to measure growth since launch and `--fail-on-pause` to stop immediately.
 
-## Buffer sizes and plots
+Check that the expected, completed and valid record counts match in `progress.json` before plotting. To continue an interrupted run, pass `--resume` with the same files, settings and output directory. After changing an input in place, choose a new directory because checkpoints use file paths.
 
-The table and plotting API below produces a CSV summary and detailed JSONL assignments from one newly generated graph. The two memory tools read these assignments. The first counts ring-buffer slots. The second calculates static buffer allocation and writer maps.
+## Buffer sizes
 
-~~~sh
-python3 - <<'PY'
-from FgLET import run_benchmark_and_plot
-from solve import METHODS
-
-run_benchmark_and_plot(
-    base_dir="benchmarks/exp_bench_more/NN_10-NEN_4-ID_2-OD_2/dag_0.yaml",
-    output_dir="runs/metrics",
-    enabled_optimizers=[METHODS[m] for m in ("1L-Edge", "1L-EdgeJob", "Lyr-Edge", "Lyr-EdgeJob")],
-    milp_threads=1, milp_timeout_sec=10, milp_sink_da_constraint=True,
-    milp_fork_round_global_da_constraint=True, milp_allow_positive_read_offset=True)
-PY
-python3 scripts/plot_fglet_memory_overhead.py --run-dir runs/metrics
-python3 scripts/plot_fglet_sbp_memory_overhead.py --run-dir runs/metrics
-~~~
+The [Figure 7 commands](../plots/README.md#figures-57) reconstruct static storage from the four fgLET solutions. The output table `runs/figures/fig07.csv` includes the number of payload slots and the writer-slot table size for each graph and method.
 
 For the three-task example, vary the age limit in microseconds and the communication storage cap in bytes. These examples use only the Python standard library.
 

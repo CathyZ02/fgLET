@@ -1025,6 +1025,9 @@ def _can_dispatch(args: argparse.Namespace) -> tuple[bool, str]:
         )
     if swap_used > args.max_swap_used_gib:
         reasons.append(f"swap={swap_used:.1f}GiB>{args.max_swap_used_gib:.1f}GiB")
+    if reasons and args.fail_on_pause:
+        raise SystemExit("Resource check stopped the sweep: " + ", ".join(reasons)
+                         + ". Check the limits in --help before retrying.")
     return not reasons, ", ".join(reasons)
 
 
@@ -1407,7 +1410,12 @@ def _parse_args() -> argparse.Namespace:
         default=Path(os.environ.get("FLET_GLOBAL_TD_BIN", REPO_ROOT / "LET_OPT/build/RunSingleFile/RunFLETGlobalTD.run")),
     )
     parser.add_argument("--min-available-memory-gib", type=float, default=128)
-    parser.add_argument("--max-swap-used-gib", type=float, default=8)
+    swap = parser.add_mutually_exclusive_group()
+    swap.add_argument("--max-swap-used-gib", type=float, default=8)
+    swap.add_argument("--max-swap-growth-gib", type=float,
+                      help="limit extra swap used since launch instead of total swap")
+    parser.add_argument("--fail-on-pause", action="store_true",
+                        help="exit if a resource check would pause dispatch")
     parser.add_argument("--max-load", type=float, default=120)
     parser.add_argument("--resource-check-interval-sec", type=int, default=60)
     parser.add_argument("--resume", action="store_true")
@@ -1422,6 +1430,10 @@ def _default_output_dir() -> Path:
 
 def main() -> int:
     args = _parse_args()
+    if args.max_swap_growth_gib is not None:
+        if not math.isfinite(args.max_swap_growth_gib) or args.max_swap_growth_gib < 0:
+            raise SystemExit("--max-swap-growth-gib must be finite and nonnegative")
+        args.max_swap_used_gib = _swap_used_gib() + args.max_swap_growth_gib
     args.base_dir = args.base_dir.resolve()
     args.dart_reuse_run = args.dart_reuse_run.resolve() if args.dart_reuse_run else None
     args.global_reuse_run = args.global_reuse_run.resolve() if args.global_reuse_run else None

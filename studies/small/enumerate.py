@@ -8,6 +8,7 @@ from itertools import product
 from math import lcm
 from fractions import Fraction
 from pathlib import Path
+import argparse
 import json
 
 
@@ -215,9 +216,23 @@ def rows(mapping):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--summary", action="store_true",
+                        help="show minimum TD per method and MDA limit, in milliseconds")
+    args = parser.parse_args()
+    if args.summary:
+        print(f"{'Graph':<12} {'MDA limit':>10} {'Joint TD':>10} {'AllJoint TD':>12}  (ms)")
     for path in sorted(Path(__file__).with_name("inputs").glob("*.json")):
         doc = json.loads(path.read_text())
         g = Events(doc)
         for A in doc["graph"]["guards_ticks"]:
+            times = []
             for label, edges in [("Joint", g.candidate), ("AllJoint", set(g.edges))]:
-                print(path.stem, A, label, g.solve(A, edges))
+                result = g.solve(A, edges)
+                if args.summary:
+                    td = result["td"]
+                    times.append("infeasible" if td is None else f"{td / g.scale:g}")
+                else:
+                    print(path.stem, A, label, result)
+            if args.summary:
+                print(f"{path.stem:<12} {A / g.scale:>10g} {times[0]:>10} {times[1]:>12}")
