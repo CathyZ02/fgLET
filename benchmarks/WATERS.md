@@ -28,7 +28,7 @@ Skip this step when the prepared `LET_OPT/` directory and its local `CPLEX` link
 
 ### 2. Build and run the paper grid
 
-Choose a new run directory. The following commands build the solvers, run one configuration at a time and wait for the summary.
+Choose a new run directory. The commands below run one configuration at a time with one CPLEX thread. `--paper-grid` selects the guard values. To use the paper's solver thread limit, set `--threads 64`. The separate `--workers` option controls simultaneous configurations and `--jobs` controls compilation.
 
 ~~~sh
 python3 experiments/waters2019_verified/run.py prepare-run --run-dir runs/waters --paper-grid --jobs 4 --threads 1 --workers 1 &&

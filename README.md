@@ -74,9 +74,19 @@ python3 reproduce.py 5 6 7 9 10   # All five synthetic plots, requires fLET
 | 9 | Two-stage optimization at λ = 0 | `m4b_two_stage_td_mda.pdf` |
 | 10 | TD and MDA as the guard is relaxed | `m4b_td_vs_lambda_dual_axis.pdf` |
 
-**The default is a small test run.** It uses four ten-task DAGs and a four-second limit per solver call. The plotted values will differ from the paper. See [running the full workload](docs/RUNNING.md#use-an-existing-generated-set) to change the inputs and time limit.
+**Quick run.** The examples use four ten-task DAGs, one solver thread and a four-second time limit. The runner processes one optimization at a time.
 
-The script builds the CPLEX adapter on first use. Figures 5, 9 and 10 also need the [fLET drivers](baselines/README.md). Request multiple figures together to share inputs and solver results. Add `--dry-run` to preview the commands. Each run records them in `commands.txt`.
+**Timing comparisons.** The paper used up to 64 CPLEX threads per solve. The number of simultaneous optimizations varied by experiment. Hardware and concurrent workloads can affect runtime and the best solution found before timeout. See [solver settings by figure](docs/RUNNING.md#solver-settings-by-figure) for the limits used in the paper.
+
+To preview Figure 5 with a uniform 1,000-second limit per solver call, run
+
+~~~sh
+python3 reproduce.py 5 --threads 64 --timeout 1000 --dry-run
+~~~
+
+Remove `--dry-run` to start the experiment. This still uses four DAGs. To run on a [full generated set](docs/RUNNING.md#use-an-existing-generated-set), add `--inputs benchmarks/exp_bench_more` after generating it.
+
+The script builds the CPLEX adapter on first use. Figures 5, 9 and 10 also need the [fLET drivers](baselines/README.md). Request multiple figures together to share inputs and solver results. Each run records the commands in `commands.txt`.
 
 Figure 8 and Figures 12–14 use separate data and commands. See the [figure guide](plots/README.md) for those plots and for redrawing existing results.
 
@@ -125,4 +135,4 @@ python3 embedded/waters/prepare.py --zero-offsets --check
 
 Expect `tag_errors=0` for both `let` and `fg`. The host test uses zero read offsets and checks version ordering. Timing and deadline measurements require the board procedure.
 
-[Solver CLI](solve.py) · [Joint MILP](docs/RUNNING.md#joint-and-two-stage-experiments) · [Two-stage search](scripts/run_jsa_td_mda_tradeoff.py) · [RTSS 2021 and solver output](docs/RUNNING.md#solve-and-interpret-the-output) · [Source and input provenance](NOTICE.md)
+[Solver CLI](solve.py) · [Joint MILP](docs/RUNNING.md#joint-and-two-stage-experiments) · [Two-stage search](scripts/run_jsa_td_mda_tradeoff.py) · [RTSS 2021 and solver output](docs/RUNNING.md#solve-and-interpret-the-output) · [Input generator](scripts/generate_exp_bench.py)

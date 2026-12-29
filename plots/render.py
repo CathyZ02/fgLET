@@ -112,6 +112,8 @@ def stages(folder, baselines):
         period = next(n["period"] for n in model["nodes"] if n["id"] == sink)
         default = batch[batch.method == "Default-LET"].iloc[0]
         dart = batch[batch.method == "fLET-DART"].iloc[0]
+        if not (batch.timeout_sec.eq(dart.timeout_sec) & batch.threads.eq(dart.threads)).all():
+            raise ValueError(f"Inconsistent sweep limits or solver threads for {name}")
         def point(method, td, mda, guard=None):
             return {"relative_yaml": name, "method": method, "lambda": guard,
                     "td_reduction_pct": reduction(td, default.max_td),
@@ -131,8 +133,10 @@ def stages(folder, baselines):
             for source, method in (("GlobalTD", "flet_global"), ("Lyr-Edge", "default_edge"),
                                    ("Lyr-EdgeJob", "default_edgejob")):
                 r = baseline[name, source]
-                if r["sha256"] != default.dag_sha256 or r["timeout_s"] != dart.timeout_sec:
-                    raise ValueError(f"Use matching inputs and time limits for {name}")
+                if r["sha256"] != default.dag_sha256 or r["threads"] != dart.threads:
+                    raise ValueError(f"Use matching inputs and solver threads for {name} / {source}")
+                if r["timeout_s"] != dart.timeout_sec:
+                    raise ValueError(f"Expected {dart.timeout_sec} s for {name} / {source}, got {r['timeout_s']} s")
                 rows.append(point(method, r["paper_td_ms"], r["paper_mda_ms"]))
             global_run = baseline[name, "GlobalTD"]
             on_time = (global_run["summary"]["time_sec_opt_fLET_globalTD"] < global_run["timeout_s"]

@@ -22,7 +22,7 @@ GUARDS = ("0", "0.05", "0.1", "0.15", "0.2", "0.25", "0.3",
           "0.35", "0.4", "0.45", "0.5", "0.75", "1")
 
 
-def plan(figures, out, inputs, samples, timeout):
+def plan(figures, out, inputs, samples, timeout, *, threads=1):
     """Share solves across figures and keep their paired input paths identical."""
     base, stages, plots = out / "base", out / "stages", out / "figures"
     steps = []
@@ -31,7 +31,7 @@ def plan(figures, out, inputs, samples, timeout):
         steps.append(["scripts/generate_exp_bench.py", "--task-counts", 10,
                       "--samples-per-config", 1, "--output-dir", inputs])
     methods = list(dict.fromkeys(m for n in figures for m in BASELINES[n]))
-    options = ["--base-dir", inputs, "--threads", 1, "--timeout", timeout]
+    options = ["--base-dir", inputs, "--threads", threads, "--timeout", timeout]
     if methods:
         steps.append(["solve.py", *options, "--all", "--methods", *methods, "--out", base])
     else:
@@ -69,11 +69,15 @@ def main():
     parser.add_argument("figures", type=int, nargs="+", choices=BASELINES)
     parser.add_argument("--inputs", type=Path, help="use ALL DAGs from a generator output directory")
     parser.add_argument("--out", type=Path, help="new output directory (default runs/synthetic, then -2, -3, ...)")
-    parser.add_argument("--timeout", type=int, default=4, help="seconds per solver call (default 4)")
+    parser.add_argument("--threads", type=int, default=1,
+                        help="CPLEX thread limit per solve (default 1). Runs one experiment at a time.")
+    parser.add_argument("--timeout", type=int, default=4,
+                        help="time limit in seconds for all methods (default 4)")
     parser.add_argument("--dry-run", action="store_true", help="print commands without running them")
     args = parser.parse_args()
-    if args.timeout < 1:
-        parser.error("--timeout must be positive")
+    for flag in ("threads", "timeout"):
+        if getattr(args, flag) < 1:
+            parser.error(f"--{flag} must be positive")
     figs = sorted(set(args.figures))
     inputs = args.inputs.resolve() if args.inputs else None
     out = args.out.resolve() if args.out else ROOT / "runs/synthetic"
@@ -95,9 +99,10 @@ def main():
         except (OSError, KeyError, ValueError, TypeError) as exc:
             parser.error(f"Use the output of scripts/generate_exp_bench.py with --inputs ({exc})")
 
-    methods, steps = plan(figs, out, inputs, samples, args.timeout)
+    methods, steps = plan(figs, out, inputs, samples, args.timeout, threads=args.threads)
     commands = [shlex.join([sys.executable, *step]) for step in steps]
-    print(f"Figures {', '.join(map(str, figs))} | {count} DAGs | {args.timeout} s per solver call")
+    print(f"Figures {', '.join(map(str, figs))} | {count} DAGs | 1 worker | "
+          f"CPLEX thread limit {args.threads} | time limit {args.timeout} s", flush=True)
     if args.dry_run:
         print(*commands, sep="\n")
         return 0

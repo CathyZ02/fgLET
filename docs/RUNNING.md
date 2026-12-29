@@ -35,13 +35,25 @@ python3 reproduce.py 6 7 --inputs runs/demo-inputs --timeout 30 --dry-run
 python3 reproduce.py 6 7 --inputs runs/demo-inputs --timeout 30 --out runs/custom
 ~~~
 
-To plan a full synthetic run after generating the default set and installing fLET, use
+After generating the default set and installing fLET, preview a run on all generated DAGs. This example uses the paper's thread limit and sets a common time limit of 1,000 seconds for all methods.
 
 ~~~sh
-python3 reproduce.py 5 6 7 9 10 --inputs benchmarks/exp_bench_more --timeout 1000 --out runs/full --dry-run
+python3 reproduce.py 5 6 7 9 10 --inputs benchmarks/exp_bench_more --threads 64 --timeout 1000 --out runs/full --dry-run
 ~~~
 
-Remove `--dry-run` to execute the plan. This can be a long computation. The runner uses one solver thread and one worker per stage. The time limit applies to individual solver calls. A layered optimization may make several calls. For more control over resource limits and restarting, use the individual drivers below.
+Remove `--dry-run` to execute the plan. This can take a long time. Choose a thread limit appropriate for the host. Newly generated DAGs can yield different results from the original inputs.
+
+### Solver settings by figure
+
+`--threads` caps the CPLEX threads **per solve**. A worker runs one optimization at a time. The figure runner uses one worker throughout, even with `--threads 64`. The original experiments ran on a Linux server with Intel Xeon Platinum 8488C CPUs and a limit of 64 CPLEX threads per solve.
+
+| Paper results | Original timing and concurrency | How to interpret a new run |
+|---|---|---|
+| Figures 5 and 7 | Up to six concurrent optimizations across batches. Each fLET search had 1,000 s. For 1L and Lyr, each Edge MILP had 10 s and each EdgeJob MILP had 1,000 s. Figure 7 uses the four fgLET solutions. | `--timeout` applies to each fLET search and each fgLET MILP. The example above gives Edge 1,000 s per MILP, compared with 10 s in the paper. |
+| Figure 6 and Table 7 | One optimization at a time, with 1,000 s of wall-clock time per run including model construction. | Figure 6 plots elapsed time from the Lyr-EdgeJob run. The runner limits individual MILPs and does not enforce the separate whole-run deadline or collect Table 7 checkpoints. |
+| Figures 9 and 10 | The guard sweeps used three or six workers across batches. DART had 1,000 s per search. The layered stage had 1,000 s in total per guard setting and method. | Each stage gets the full `--timeout` value. Figure 9 reuses the single-stage Lyr-Edge baseline from Figure 5 and checks that all baselines and the sweep share the same time and thread limits. |
+
+For timing comparisons, use the same inputs, thread limit and host load across methods. Record any changes to the limits. Inspect `commands.txt`, the per-method `timeout_s` and `threads` in `base/*.json`, and `stages/run_config.json` for the sweep. The individual [batch drivers](#joint-and-two-stage-experiments) also allow multiple workers.
 
 ## Solve and interpret the output
 

@@ -1,6 +1,8 @@
 """Exercise the paper-figure workflow without a solver installation."""
 import json
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -34,8 +36,30 @@ class FigureWorkflowTests(unittest.TestCase):
         for step in (solve, sweep):
             self.assertEqual(step[step.index("--base-dir")+1], str(inputs))
             self.assertEqual(step[step.index("--timeout")+1], "17")
+            self.assertEqual(step[step.index("--threads")+1], "1")
         self.assertEqual(sweep[sweep.index("--samples-per-config")+1], "3")
         self.assertEqual(sweep[sweep.index("--lambdas")+1:sweep.index("--skip-global")], list(GUARDS))
+
+    def test_solver_limits_and_concurrency(self):
+        methods, steps = plan([5, 6, 7, 9, 10], Path("runs/test"), None, 1, 1000, threads=64)
+        solve, sweep = [step for step in steps if "--methods" in step or "--lambdas" in step]
+        self.assertEqual(solve[solve.index("--methods")+1:solve.index("--out")], methods)
+        for step in (solve, sweep):
+            self.assertEqual(step.count("--timeout"), 1)
+            self.assertEqual(step[step.index("--threads")+1], "64")
+            self.assertEqual(step[step.index("--timeout")+1], "1000")
+        for flag in ("--task-workers", "--layered-workers"):
+            self.assertEqual(sweep[sweep.index(flag)+1], "1")
+
+    def test_invalid_limits_fail_before_launch(self):
+        runner = Path(__file__).with_name("reproduce.py")
+        for figure, flag, value in [("6", "--threads", "0"), ("5", "--timeout", "-1"),
+                                    ("10", "--timeout", "0")]:
+            with self.subTest(figure=figure, flag=flag):
+                proc = subprocess.run([sys.executable, str(runner), figure, flag, value, "--dry-run"],
+                                      text=True, capture_output=True)
+                self.assertEqual(proc.returncode, 2)
+                self.assertIn(flag, proc.stderr)
 
     def test_incomplete_sweep_stops_before_plotting(self):
         with TemporaryDirectory() as folder:

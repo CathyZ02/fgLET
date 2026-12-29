@@ -135,7 +135,7 @@ def main(argv=None):
     group.add_argument('--all-entries',action='store_true',help=argparse.SUPPRESS)
     group.add_argument('--input',type=Path,help='standalone YAML DAG, e.g. "benchmarks/RTSS 21.yaml"')
     p.add_argument('--methods',choices=METHODS,nargs='+',default=['Lyr-EdgeJob'])
-    p.add_argument('--threads',type=int,default=1)
+    p.add_argument('--threads',type=int,default=1,help='CPLEX thread limit per solve (default 1)')
     p.add_argument('--timeout',type=int,default=30,help='seconds per solver call (a layered run can make several calls)')
     p.add_argument('--out',type=Path,default=Path('runs/one'))
     a=p.parse_args(argv)

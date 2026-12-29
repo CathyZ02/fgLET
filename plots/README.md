@@ -16,7 +16,7 @@ Choose the figure numbers you need. The [runner](../reproduce.py) generates inpu
 | [9 · Two-stage comparison at λ = 0](twostage.py) | `python3 reproduce.py 9` | CPLEX and both fLET drivers |
 | [10 · Guard sweep](twostage.py) | `python3 reproduce.py 10` | CPLEX and the DART driver |
 
-Combine figures in a single invocation to share one input set and run each method once per DAG and setting. To see every command first, use `--dry-run`.
+Combine figures in a single invocation to share one input set and run each method once per DAG and setting. The quick run uses one worker and one CPLEX thread. See [solver settings by figure](../docs/RUNNING.md#solver-settings-by-figure) before comparing runtimes with the paper.
 
 ~~~sh
 python3 reproduce.py 5 6 7 9 10 --dry-run
@@ -31,7 +31,7 @@ Use these alternative commands to see the individual tools, change a parameter o
 
 ### Generate and solve
 
-The short run uses one ten-task DAG per degree limit and four seconds per solver call. The paper uses larger experiments and a 1,000-second limit. Choose new output directories.
+The short run uses one ten-task DAG per degree limit and four seconds per solver call. For a uniform 1,000-second limit and up to 64 threads per solve, replace `--timeout 4 --threads 1` below with `--timeout 1000 --threads 64`. Choose new output directories.
 
 ~~~sh
 python3 scripts/generate_exp_bench.py --task-counts 10 --samples-per-config 1 --output-dir runs/inputs
@@ -56,7 +56,9 @@ python3 plots/render.py 7 --run-dir runs/base
 
 ### Figures 9–10
 
-Use the same DAGs and time limit as the baseline run. The following command evaluates the two layered methods at all 13 guard settings. The short run uses one worker per stage. It stops if available memory drops below 2 GiB, swap usage grows by more than 2 GiB or one-minute load exceeds 120. See [resource limits](../docs/RUNNING.md#joint-and-two-stage-experiments) for longer runs.
+Use the same DAGs, `--threads` and `--timeout` as the baseline run. The figure runner passes these settings to both steps automatically. Figure 9 checks that they match before plotting.
+
+The following command evaluates the two layered methods at all 13 guard settings. The short run uses one worker per stage. It stops if available memory drops below 2 GiB, swap usage grows by more than 2 GiB or one-minute load exceeds 120. See [resource limits](../docs/RUNNING.md#joint-and-two-stage-experiments) for longer runs.
 
 ~~~sh
 python3 scripts/run_jsa_td_mda_tradeoff.py --base-dir runs/inputs --samples-per-config 1 --lambdas 0 0.05 0.1 0.15 0.2 0.25 0.3 0.35 0.4 0.45 0.5 0.75 1 --skip-global --timeout 4 --threads 1 --task-workers 1 --layered-workers 1 --min-available-memory-gib 2 --max-swap-growth-gib 2 --fail-on-pause --output-dir runs/stages
