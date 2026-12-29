@@ -1,0 +1,27 @@
+# Local tools and optional native dependencies
+/.venv/
+/LET_OPT/
+/CPLEX/
+/.mplconfig/
+**/__pycache__/
+*.pyc
+*.so
+*.o
+*.run
+/cp_milp_cplex_solver
+/milp_candidate_solver
+/scripts/jsa_p02_cplex_solver
+/cplex.log
+/.env
+.DS_Store
+# Locally generated inputs and results
+/benchmarks/exp_bench_more/
+/benchmarks/.generate-*/
+/runs/
+/experiments/runs/
+/synthetic-plots/
+/waters-plots/
+
+!/libfglet.so
+!/scripts/jsa_candidate_global_model.so
+/examples/example

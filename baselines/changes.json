@@ -1,0 +1,1817 @@
+{
+  "CMakeLists.txt": {
+    "before": "1e1402388a6e117ba3393b0623255d4a03321e1e3be4180850d697d692ce5f41",
+    "after": "3e2e6b28c4e21a173076b6ed870415b494866b9d3bf553e74e6f29908e5af994",
+    "changes": [
+      [
+        33,
+        34,
+        "set(ENV{CPLEX_ROOT_DIR} \"${CMAKE_CURRENT_SOURCE_DIR}/CPLEX\")\n"
+      ],
+      [
+        47,
+        47,
+        "if(UPPER_CASED_BUILD_TYPE STREQUAL \"DEBUG\")\n"
+      ],
+      [
+        56,
+        56,
+        "endif()\n"
+      ]
+    ]
+  },
+  "sources/Baseline/JobCommunications.cpp": {
+    "before": "ae8c65584c61afd04426cb83d001d450512a8f1a863b5e5a4e079826875fbbbb",
+    "after": "1b3fdbb0bc2df82112572715b16798efc6a8e234094b1b76d26c59cc1cd4ddb6",
+    "changes": [
+      [
+        4,
+        5,
+        "\n// RT 语义下，从当前前驱 job 出发，找到第一个能对其输出作出反应的后继 job。\n// 这里假设没有 classical offset：先用前驱 finish time 除以后继周期得到候选 job，\n// 如果候选 job 的 start 已经晚于等于前驱 finish，则它可以读取该输出；\n// 否则顺延到后继任务的下一个 job。\n"
+      ],
+      [
+        18,
+        20,
+        "\n// DA/SF 语义下，从当前后继 job 出发，向前找它实际读取的最后一个前驱 job。\n// 这个函数看起来绕，是因为 Martinez18TCAD 中允许 offset/deadline 的解释方式\n// 让“周期内下标”和“跨 hyper-period 的真实时间”需要分开处理。\n"
+      ],
+      [
+        58,
+        58,
+        "    // RT: key 是前驱 job，value 是第一个响应它输出的后继 job。\n"
+      ],
+      [
+        64,
+        65,
+        "  } else if (IfLastRead_Trait(type_trait)) {\n    // DA/SF: key 是后继 job，value 是它读取到的最后一个前驱 job。\n"
+      ],
+      [
+        81,
+        81,
+        "  // ChainsPermutation 保存整组链上所有相邻 task pair 的 job 匹配关系。\n  // 这里从一份已经确定的 schedule 反推出每条边的 SinglePairPermutation，\n  // 后续 objective 就可以直接用这些匹配关系计算 reaction time、data age 或 SF jitter。\n"
+      ],
+      [
+        83,
+        83,
+        "    // 一条长度为 n 的链会拆成 n-1 条相邻边，例如 A->B->C 拆成 A->B 和 B->C。\n"
+      ],
+      [
+        84,
+        84,
+        "      // GetSinglePermFromVariable 内部会根据 type_trait 选择 RT/DA/SF 的 job 匹配语义。\n"
+      ],
+      [
+        92,
+        93,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Baseline/JobCommunications.h": {
+    "before": "56aaff232c8c68087fa857b0d5e4fc016c58d369694f216956ba9e18d2f0ecb7",
+    "after": "8bbfd252573e287a6393f19af07acef611bc716397f301f3229d545a741a77c0",
+    "changes": [
+      [
+        12,
+        12,
+        "  // 这里目前只用 task pair 和 type_trait 构造通信不等式模板。\n  // dag_tasks/tasks_info 作为接口参数保留，方便未来把 task 参数、周期或 RTA\n  // 纳入不等式构造；当前实现中不会读取它们。\n"
+      ],
+      [
+        34,
+        34,
+        "  // 从一份已经确定的 schedule 中，恢复一条相邻 task 边的通信 permutation。\n  //\n  // SinglePairPermutation 由三部分组成：\n  // 1. PermutationInequality:\n  //    描述 prev_task_id -> next_task_id 这条边允许的通信不等式形式。\n  //    type_trait 决定它按 RT、DA 还是 SF 的语义解释。\n  //\n  // 2. GetJobMatch(...):\n  //    根据 schedule 中每个 job 的 start/finish，枚举该 task pair 在一个\n  //    super-period 内的 job 匹配关系。\n  //    RT 语义下通常是 “前驱 job -> 第一个响应的后继 job”；\n  //    DA/SF 语义下通常是 “后继 job -> 它读取的最后一个前驱 job”。\n  //\n  // 3. type_trait:\n  //    保存在 SinglePairPermutation 内，后续 objective/range 检查会继续用它\n  //    判断 permutation 的方向和评价方式。\n"
+      ],
+      [
+        55,
+        56,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Baseline/JobScheduleInfo.cpp": {
+    "before": "5def6e63c9373a7f20c966ae8224e375fc99433a00dc15293e7560d940176c46",
+    "after": "ba971774980a81ddc58a14be125e5bafebca1043209e8f15b58c36f4c37290d0",
+    "changes": [
+      [
+        53,
+        54,
+        "      auto schedule_itr = schedule.find(job_curr);\n      if (schedule_itr == schedule.end() || schedule_itr->second.finish < 0) {\n        if (GlobalVariablesDAGOpt::debugMode) {\n          CoutWarning(\"Missing or incomplete job in simulated schedule!\");\n        }\n        return false;\n      }\n      if (schedule_itr->second.finish >\n"
+      ],
+      [
+        76,
+        76,
+        "      auto schedule_itr = schedule.find(job_cur);\n      if (schedule_itr == schedule.end() || schedule_itr->second.finish < 0) {\n        rta_cur = std::max(rta_cur, -1);\n        continue;\n      }\n"
+      ],
+      [
+        77,
+        78,
+        "          schedule_itr->second.finish - GetActivationTime(job_cur, tasks_info);\n"
+      ],
+      [
+        84,
+        85,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Baseline/JobScheduleInfo.h": {
+    "before": "dfaafc9a4c4425e75ca510561b36da4a40c6552c497038a7f1453c394a6a1768",
+    "after": "fb492748700dd0dfe23ec88242cf9690da9d5422206f203404d217721a864100",
+    "changes": [
+      [
+        7,
+        7,
+        "\n// 单个 job 在调度表中的执行窗口。\n// start/finish 通常表示一个 hyper-period 内的模板时间；跨周期查询时由\n// GetStartTime/GetFinishTime 额外叠加 hyper-period 偏移。\n"
+      ],
+      [
+        11,
+        11,
+        "  // 返回该 job 的调度窗口长度，常用于判断 LET 区间长度。\n"
+      ],
+      [
+        13,
+        13,
+        "  // start 和 finish 都相同，才认为两个执行窗口相同。\n"
+      ],
+      [
+        19,
+        20,
+        "\n  // job 的开始和结束时间。\n"
+      ],
+      [
+        24,
+        24,
+        "// 调度表：用 JobCEC(taskId, jobId) 定位一个 job，再映射到它的执行窗口。\n"
+      ],
+      [
+        26,
+        26,
+        "// 统计每个 task 在当前调度表中的最大 response time。\n// 对每个 job 计算 finish - activation，再按 task 取最大值。\n"
+      ],
+      [
+        30,
+        30,
+        "// 将优化变量 VariableOD 转换为 Schedule。\n// offset 决定 job 的 start，deadline 决定 job 的 finish。\n"
+      ],
+      [
+        41,
+        41,
+        "// Maia/Martinez 变量解释方式下的 Schedule 转换接口。\n// 保留该入口是为了兼容旧 baseline 对 offset/deadline 的定义。\n"
+      ],
+      [
+        44,
+        44,
+        "// 打印每个 job 的 start/finish，主要用于调试调度结果。\n"
+      ],
+      [
+        46,
+        46,
+        "// 检查调度表是否满足每个 job 的虚拟 deadline 约束。\n"
+      ],
+      [
+        50,
+        50,
+        "// 调度仿真中的 job 运行状态。\n// 用于记录一个 job 是否正在运行、上次开始计时的位置，以及累计执行时间。\n"
+      ],
+      [
+        53,
+        53,
+        "  // 当累计执行时间达到该 task 的 WCET 时，认为这个 job 已完成。\n"
+      ],
+      [
+        57,
+        57,
+        "  // 如果 job 正在运行，将 [start_time_last, time_now) 累加到运行时间。\n  // 累加后推进 start_time_last，避免下一次重复计算同一段时间。\n"
+      ],
+      [
+        64,
+        64,
+        "  // 从 time_now 开始运行该 job；若已经在运行，则不重置已有起点。\n"
+      ],
+      [
+        70,
+        71,
+        "\n  // 当前记录的 job。\n"
+      ],
+      [
+        72,
+        72,
+        "  // 最近一次开始/继续运行的时间。\n"
+      ],
+      [
+        73,
+        73,
+        "  // 已累计执行时间。\n"
+      ],
+      [
+        74,
+        74,
+        "  // 当前是否处于运行状态。\n"
+      ],
+      [
+        77,
+        77,
+        "// 将任意 jobId 拆成 hyper-period 编号和周期内 job 编号。\n"
+      ],
+      [
+        80,
+        80,
+        "  // 第几个 hyper-period，允许为负，用于表示前一个周期中的 job。\n"
+      ],
+      [
+        81,
+        81,
+        "  // 映射回一个 hyper-period 内的 job 下标，范围为 [0, jobs_per_hp)。\n"
+      ],
+      [
+        84,
+        84,
+        "// 把可能跨多个 hyper-period 的 jobId 映射回 “周期编号 + 周期内下标”。\n// 这里的取模写法对负 jobId 也有效，保证周期内下标非负。\n"
+      ],
+      [
+        94,
+        94,
+        "// 查询 job 的开始时间。\n// schedule 只保存一个 hyper-period 内的模板窗口，因此先映射到周期内 job，\n// 再加上 hp_index * hyper_period 得到真实跨周期时间。\n"
+      ],
+      [
+        105,
+        105,
+        "// 查询 job 的结束时间；映射方式与 GetStartTime 相同，只是返回 finish。\n"
+      ],
+      [
+        116,
+        117,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Baseline/StandardLET.h": {
+    "before": "6b021c420844df49417583ecab408fd00456976519316895cddeb9e2a05bc34d",
+    "after": "3d9d6a8ee648e9e93464cc6dd1a77b55b1e03a8017a98d5bed55ecccec92426a",
+    "changes": [
+      [
+        27,
+        27,
+        "  res.variable_opt_ = variable_od_let;\n  res.chain_opt_ = chains_perm;\n"
+      ],
+      [
+        36,
+        37,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/ObjectiveFunction/ObjSensorFusion.cpp": {
+    "before": "9641495b14d8e533191924f5929fe250682773f06dd41bcfa687788318bfb6e3",
+    "after": "8742b406d071a600b0b3ec9c98253d28801a5c7e60411fb3369663fb7a15ca6b",
+    "changes": [
+      [
+        6,
+        6,
+        "// 将 DAG_Model 中声明的 Sensor Fusion forks 转成优化层可使用的 edge chains。\n//\n// 对每个 fork {source_1, source_2, ...} -> sink，生成若干条单边 chain：\n//   {source_1, sink}, {source_2, sink}, ...\n// 这些 chains 会交给 permutation 层枚举每条 source->sink edge 的 last-reading\n// communication pattern。edge_record 用于去重，避免多个 fork 共享同一 edge 时\n// 重复加入。\n"
+      ],
+      [
+        23,
+        23,
+        "// 计算一个 sink job 读到的多个 source jobs 之间的 finish time 最大差值。\n//\n// 这是基于实际 schedule 的版本，finish time 来自 fixed-priority schedule\n// simulation，通常用于 implicit communication baseline 或调度仿真路径。\n"
+      ],
+      [
+        35,
+        35,
+        "// 计算一个 sink job 读到的多个 source jobs 之间的 LET write time 最大差值。\n//\n// 这是基于优化变量 VariableOD 的版本，finish/write time 使用 virtual deadline\n// 表示，即 GetDeadline(job, variable_od, tasks_info)。\n"
+      ],
+      [
+        46,
+        46,
+        "\n// 在给定实际 schedule 的情况下，寻找 sink_job 最后读取的 source job。\n//\n// 这里不使用 ChainsPermutation，而是直接扫描 source task 在一个 hyper-period\n// 前后范围内的 jobs：若 job_curr 已经完成，且下一个 source job 尚未在 sink\n// start 前完成，则 sink_job 最后能读到的就是 job_curr。\n"
+      ],
+      [
+        60,
+        60,
+        "    // sink start 时刻之前最后一个已经完成的 source job，就是本次读取来源。\n"
+      ],
+      [
+        67,
+        67,
+        "\n// 对一个 sink job，基于已固定的 ChainsPermutation 找到它读取到的所有 source jobs。\n//\n// 每条 source->sink edge 的 last-reading job matching 已经保存在\n// chains_perm[edge] 中；这里逐个 source 查表，形成 SF_JobFork。\n"
+      ],
+      [
+        81,
+        81,
+        "// 对一个 sink job，基于实际 schedule 找到它读取到的所有 source jobs。\n//\n// 该版本用于 schedule simulation 路径；每个 source job 通过上面的 schedule\n// 版本 GetLastReadJob 扫描得到。\n"
+      ],
+      [
+        93,
+        93,
+        "\n// 计算单个 SF fork 在所有 sink job instances 上的 time-disparity 序列。\n//\n// 该版本用于 fLET/LP 优化结果：先用 ChainsPermutation 找每个 sink job 读到的\n// source jobs，再用 VariableOD 计算这些 source jobs 的 LET write time 差值。\n"
+      ],
+      [
+        104,
+        104,
+        "    // 对同一个 sink job，收集它从所有 source tasks 最后读到的 jobs。\n"
+      ],
+      [
+        112,
+        112,
+        "// 计算整个 DAG 的 Sensor Fusion objective。\n//\n// 对每个 fork 先得到所有 sink job instances 的 disparity 序列，再取该 fork\n// 的最大值；多个 forks 的 objective 在这里求和。\n"
+      ],
+      [
+        128,
+        128,
+        "// 计算单个 SF fork 在实际 schedule 下的 time-disparity 序列。\n//\n// 与 VariableOD 版本不同，这里 source jobs 的 finish time 来自 schedule。\n"
+      ],
+      [
+        143,
+        143,
+        "// 计算实际 schedule 下的 Sensor Fusion objective。\n// 主要用于 implicit communication / schedule simulation 路径。\n"
+      ],
+      [
+        158,
+        158,
+        "\n// 计算 fLET/LP 解对应的 Sensor Fusion jitter。\n//\n// 这里先复用 ObjAllInstances_SingleFork 得到每个 fork 的 per-instance\n// disparity 序列，再用 JitterOfVector 取 max-min，最后对所有 forks 求和。\n"
+      ],
+      [
+        171,
+        171,
+        "// 计算实际 schedule 下的 Sensor Fusion jitter。\n"
+      ],
+      [
+        184,
+        184,
+        "// 判断两个 SF forks 是否共享节点。\n//\n// 只要 fork1 的 source/sink 与 fork2 的 source/sink 任意一个 task id 相同，\n// 就认为它们相交，后续不能拆成完全独立的子问题。\n"
+      ],
+      [
+        194,
+        194,
+        "\n// 判断两组 forks 是否存在任意相交的 fork pair。\n"
+      ],
+      [
+        204,
+        204,
+        "// 将第 j 组 forks 合并到第 i 组，并删除原来的第 j 组。\n// 如果 i 位于 j 之后，erase 会改变下标，因此需要先修正 i。\n"
+      ],
+      [
+        212,
+        212,
+        "// 根据共享 task 节点关系，把所有 SF forks 分成若干组相互独立的 fork 集合。\n//\n// 算法从每个 fork 单独成组开始；若两组之间存在共享节点，就合并。最终任意两组\n// 之间都没有共享 source/sink task，可作为独立 Sensor Fusion 子问题处理。\n"
+      ],
+      [
+        230,
+        230,
+        "// 将一个含有多个 SF forks 的 DAG 拆成若干个只包含独立 fork 组的 DAG_Model。\n//\n// PerformTOM_OPT_BF_SF 会逐个优化这些子 DAG，再把 objective / jitter 累加。\n// 如果原始 DAG 只有 0 或 1 个 fork，则无需拆分，直接返回原 DAG。\n"
+      ],
+      [
+        245,
+        246,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/ObjectiveFunction/ObjSensorFusion.h": {
+    "before": "4ec53353a4cc846febc8bab4364e556f4222ef7e1b0a82cbe316c1ec7b542167",
+    "after": "6ab2d75f283a906a44879006e538879c00214956859755d805a54034ef4e6f51",
+    "changes": [
+      [
+        5,
+        5,
+        "// 将 DAG_Model::sf_forks_ 转成 Sensor Fusion 优化需要的单边 chains。\n// 每个 fork source->sink 会变成一条 {source, sink} chain。\n"
+      ],
+      [
+        7,
+        7,
+        "// 一个 sink job 对应的一次 Sensor Fusion 读取关系。\n//\n// sink_job 是当前融合/读取数据的 job；source_jobs 是该 sink job 从各个\n// source task 最后读取到的 jobs。\n"
+      ],
+      [
+        11,
+        12,
+        "\n  // 执行融合读取的 sink job。\n"
+      ],
+      [
+        13,
+        13,
+        "\n  // sink_job 读到的各个 source jobs。\n"
+      ],
+      [
+        16,
+        16,
+        "// 计算一次 SF_JobFork 中 source jobs 的 finish time 最大差值。\n// 该重载使用实际 Schedule，通常用于 fixed-priority schedule / baseline 路径。\n"
+      ],
+      [
+        18,
+        18,
+        "\n// 计算一次 SF_JobFork 中 source jobs 的 LET write time 最大差值。\n// 该重载使用 VariableOD，即优化得到的 virtual deadline。\n"
+      ],
+      [
+        21,
+        21,
+        "// 基于已固定的 ChainsPermutation，为一个 sink job 找到它读取到的所有 source jobs。\n// 用于 fLET/LP 优化路径。\n"
+      ],
+      [
+        25,
+        25,
+        "// 基于实际 Schedule，为一个 sink job 找到它读取到的所有 source jobs。\n// 用于 schedule simulation / implicit communication 路径。\n"
+      ],
+      [
+        28,
+        28,
+        "\n// Sensor Fusion / Time Disparity objective。\n//\n// 目标含义：对每个 fork，统计每个 sink job 读取到的多个 source jobs 的\n// finish/write time 差值；单个 fork 取 worst-case，多 fork 时求和。\n"
+      ],
+      [
+        31,
+        31,
+        "\n  // 返回单个 fork 在所有 sink job instances 上的 disparity 序列。\n  // 该重载使用 ChainsPermutation + VariableOD，对应 fLET 优化解。\n"
+      ],
+      [
+        36,
+        36,
+        "  // 返回单个 fork 在所有 sink job instances 上的 disparity 序列。\n  // 该重载使用实际 Schedule，对应 schedule simulation 路径。\n"
+      ],
+      [
+        40,
+        40,
+        "  // 计算 fLET 优化路径下的 Sensor Fusion objective。\n  // 对每个 fork 取 per-instance disparity 最大值，再对所有 forks 求和。\n"
+      ],
+      [
+        45,
+        45,
+        "\n  // 计算实际 Schedule 下的 Sensor Fusion objective。\n"
+      ],
+      [
+        51,
+        51,
+        "  // 计算 fLET 优化路径下的 Sensor Fusion jitter。\n  // 对每个 fork 的 per-instance disparity 序列取 max-min，再对 forks 求和。\n"
+      ],
+      [
+        56,
+        56,
+        "\n  // 计算实际 Schedule 下的 Sensor Fusion jitter。\n"
+      ],
+      [
+        62,
+        62,
+        "  // Sensor Fusion 不使用 chain-level objective 聚合接口；当前保留占位并报错。\n"
+      ],
+      [
+        72,
+        72,
+        "// 判断两个 forks 是否共享任意 source/sink task。\n"
+      ],
+      [
+        73,
+        73,
+        "\n// 判断两组 forks 之间是否存在共享 task。\n"
+      ],
+      [
+        75,
+        75,
+        "\n// 将第 j 组 forks 合并到第 i 组，用于构造相互独立的 fork groups。\n"
+      ],
+      [
+        77,
+        77,
+        "\n// 按共享节点关系把 forks 拆成若干互不相交的 fork groups。\n"
+      ],
+      [
+        80,
+        80,
+        "// 根据独立 fork groups 生成多个 DAG_Model；每个子 DAG 只保留其中一组 forks。\n"
+      ],
+      [
+        84,
+        85,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/ObjectiveFunction/ObjTraitEval.h": {
+    "before": "f9e089604ce60062918097cb36faee0ea5607d45466422dd3769169fdcc24255",
+    "after": "399d484fe73ad65bab89514ea2e22c99ef5a239d35fe112b29db83d79490580b",
+    "changes": [
+      [
+        17,
+        18,
+        "inline bool IfGlobalTD_Trait(const std::string &trait) {\n  return trait == \"GlobalTimeDisparity\";\n}\n\ninline bool IfLastRead_Trait(const std::string &trait) {\n  return IfDA_Trait(trait) || IfSF_Trait(trait) || IfGlobalTD_Trait(trait);\n}\n\n}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/ObjectiveFunction/ObjectiveFunction.h": {
+    "before": "d8d82911acd690f9d4c037015611791044a8aa97f49dd9520244ec7ca34db144",
+    "after": "f799bdd657743dd0c07004b1c41f81727cf5efb2f456224952140ce10d10b78f",
+    "changes": [
+      [
+        3,
+        3,
+        "#include \"sources/ObjectiveFunction/ObjGlobalTimeDisparity.h\"\n"
+      ],
+      [
+        6,
+        6,
+        "#include \"sources/ObjectiveFunction/ObjTraitEval.h\"\n"
+      ]
+    ]
+  },
+  "sources/Optimization/LPSolver_Cplex.cpp": {
+    "before": "c2d681f1ed0bf495b05ebaf70542f2157bf1f59f7d2074d64556de6951992e2e",
+    "after": "80adc4998fe5ed7b16218763b7beab2899981a267a299b6a0f561425795e874b",
+    "changes": [
+      [
+        21,
+        22,
+        "  cplexSolver_.setParam(IloCplex::Param::Threads,\n                        GlobalVariablesDAGOpt::CPLEX_THREADS);\n"
+      ],
+      [
+        131,
+        132,
+        "  if (IfGlobalTD_Trait(obj_trait_)) {\n    varArray_art_max_ = IloNumVarArray(env_, 1, 0, IloInfinity, IloNumVar::Float);\n  } else if (IfRT_Trait(obj_trait_) || IfDA_Trait(obj_trait_)) {\n"
+      ],
+      [
+        197,
+        198,
+        "    } else if (IfLastRead_Trait(ineq.type_trait_)) {\n"
+      ],
+      [
+        291,
+        292,
+        "  if (IfGlobalTD_Trait(obj_trait_)) {\n    AddGlobalTDObjectiveFunctions(chains_perm);\n  } else if (IfRT_Trait(obj_trait_) || IfDA_Trait(obj_trait_)) {\n"
+      ],
+      [
+        391,
+        391,
+        "#ifdef PROFILE_CODE\n  EndTimer(\"AddObjective\");\n#endif\n}\n\nvoid LPOptimizer::AddGlobalTDObjectiveFunctions(\n    const ChainsPermutation &chains_perm) {\n#ifdef PROFILE_CODE\n  BeginTimer(\"AddObjective\");\n#endif\n  std::unordered_map<int, std::vector<std::vector<int>>> chains_by_sink;\n  for (const auto &chain : graph_of_all_ca_chains_.chains_) {\n    if (!chain.empty()) chains_by_sink[chain.back()].push_back(chain);\n  }\n\n  for (const auto &sink_group : chains_by_sink) {\n    int sink_task_id = sink_group.first;\n    const auto &chains = sink_group.second;\n    if (chains.size() < 2) continue;\n\n    int job_count =\n        tasks_info_.hyper_period / tasks_info_.GetTask(sink_task_id).period;\n    for (int job_id = 0; job_id < job_count; job_id++) {\n      JobCEC sink_job(sink_task_id, job_id);\n      std::vector<JobCEC> source_jobs;\n      source_jobs.reserve(chains.size());\n      for (const auto &chain : chains) {\n        source_jobs.push_back(\n            GetLastReadJob(sink_job, chains_perm, chain, tasks_info_));\n      }\n\n      if (GlobalVariablesDAGOpt::GLOBAL_TD_DATA_AGE_BOUND >= 0) {\n        for (const auto &source_job : source_jobs) {\n          IloExpr sink_finish_expr = GetFinishTimeExpression(sink_job);\n          IloExpr source_start_expr = GetStartTimeExpression(source_job);\n          IloRange daConstraint(\n              env_, -IloInfinity, sink_finish_expr - source_start_expr,\n              GlobalVariablesDAGOpt::GLOBAL_TD_DATA_AGE_BOUND);\n          model_.add(daConstraint);\n          sink_finish_expr.end();\n          source_start_expr.end();\n        }\n      }\n\n      for (size_t i = 0; i < source_jobs.size(); i++) {\n        for (size_t j = i + 1; j < source_jobs.size(); j++) {\n          AddTwoJobDiffConstraint(source_jobs[i], source_jobs[j], 0);\n          AddTwoJobDiffConstraint(source_jobs[j], source_jobs[i], 0);\n        }\n      }\n    }\n  }\n\n  IloExpr global_td_expression(env_);\n  global_td_expression += varArray_art_max_[0];\n  model_.add(IloMinimize(env_, global_td_expression));\n  global_td_expression.end();\n"
+      ],
+      [
+        713,
+        714,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Optimization/LPSolver_Cplex.h": {
+    "before": "78ce46677b8b47205cf897abc63771b624356b37f8b422b5aab015175c4893e2",
+    "after": "18ffa0c9579b9b072d8c389416a7b30688b47668176243084e2aad7ac91e44c8",
+    "changes": [
+      [
+        70,
+        70,
+        "  void AddGlobalTDObjectiveFunctions(const ChainsPermutation &chains_perm);\n"
+      ],
+      [
+        232,
+        233,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Optimization/TaskSetOptEnumerate.h": {
+    "before": "0b29238599746fe2691a2bf382098cf700ca441c3c340d4210e4aaaf0bf4670c",
+    "after": "3f5c6ed1b583bae9ce871046dbfd039625c55a57da093ff6e3f69292015548f2",
+    "changes": [
+      [
+        4,
+        4,
+        "// TOM_BF 使用的全量枚举优化器。\n//\n// 基类 TaskSetPermutation 已经准备好：\n// - graph_of_all_ca_chains_：所有待优化 chain 及其相邻 task edge；\n// - adjacent_two_task_permutations_：每条 edge 可选的 communication pattern；\n// - best_yet_*：当前找到的最优 chain permutation / O-D 变量 / objective。\n//\n// TaskSetOptEnumerate 的职责很直接：不做 sorted pruning，也不跳过部分不可行\n// 前缀，而是递归枚举每条 edge 的所有候选 TwoTaskPermutation 组合；每得到一个\n// 完整 ChainsPermutation，就调用 LP 求解对应的 virtual offset / deadline，\n// 再用 ObjectiveFunction 给候选解打分。\n"
+      ],
+      [
+        11,
+        11,
+        "  // BF 优化主入口。\n  //\n  // 1. 先用 DefaultLET 初始化一个可比较的 best-yet 解；\n  // 2. 从 position=0 开始递归枚举所有 edge 的 communication pattern；\n  // 3. 枚举完成后，把 best_yet_* 打包成 ScheduleResult 返回。\n"
+      ],
+      [
+        20,
+        21,
+        "  // 递归枚举所有 edge pair 的候选 communication pattern。\n  //\n  // position 表示当前正在处理 graph_of_all_ca_chains_.edge_records_ 中的第几条\n  // edge。chains_perm 是递归栈上已经选择好的部分组合。\n  //\n  // 当 position 到达 edge 数量时，说明每条 edge 都已经选定了一个\n  // TwoTaskPermutation，此时 chains_perm 是一个完整候选解，可以送去 LP\n  // 求 O/D 并计算 objective。\n"
+      ],
+      [
+        31,
+        31,
+        "    // 当前 edge 的所有候选 pattern 由 TwoTaskPermutationsIterator 逐个弹出。\n    // BF 路径只检查 timeout / found_optimal_，不会像 WSkip 或 Sort 那样基于\n    // partial feasibility 做剪枝。\n"
+      ],
+      [
+        37,
+        37,
+        "      // 选择当前 edge 的一个 pattern，进入下一层；返回后再 pop，恢复递归栈。\n"
+      ],
+      [
+        43,
+        43,
+        "  // 对一个完整 ChainsPermutation 求可行 O/D 并评分。\n  //\n  // chains_perm 只描述每条 chain edge 的 communication relationship；真正的\n  // virtual offset / virtual deadline 还需要由 CPLEX LP 在这些 relationship\n  // 约束下求出来。若 LP 返回 valid 解，就按 ObjectiveFunction 计算 objective，\n  // 并尝试更新 best_yet_*。\n"
+      ],
+      [
+        45,
+        45,
+        "    // 第一阶段 LP：在当前 communication pattern 下寻找可行的 O/D 变量，并给出\n    // 当前 objective 值。rta_ 是 TaskSetPermutation 预先准备的 response-time\n    // bound，用于 LP 中的调度可行性约束。\n"
+      ],
+      [
+        49,
+        49,
+        "    // extra optimization 路径主要用于 Maia23 相关变体：如果第一阶段已有可行\n    // O/D，再固定部分信息继续优化 virtual deadline，尝试得到更小 objective。\n"
+      ],
+      [
+        65,
+        65,
+        "    // valid 表示 LP 找到了满足当前 communication pattern 和调度约束的 O/D。\n    // 无效候选不会参与 best-yet 比较，只统计 infeasible_iteration_。\n"
+      ],
+      [
+        68,
+        68,
+        "      // Sensor Fusion 可额外把 jitter 加进评分。这里改变的是 BF 搜索时的候选解\n      // 排序准则；LP 内部 objective 仍由 FindODWithLP 决定。\n"
+      ],
+      [
+        74,
+        74,
+        "      // 找到更小 objective 时，保存当前最优的 communication pattern 和 O/D。\n      // objective 已经为 0 时无法继续改善，设置 found_optimal_ 提前停止递归。\n"
+      ],
+      [
+        77,
+        78,
+        "        best_yet_variable_od_ = res .first;\n"
+      ],
+      [
+        87,
+        88,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Optimization/TaskSetPermutation.cpp": {
+    "before": "b26a329c9c7ab11f74c4e8090345e65cd6fa7d1bea2685d184ebe0a597f0af82",
+    "after": "a0da8db01a9dde88c76d8c6d3943582928dd0e44c2c5b400e3bcb41c71403ffd",
+    "changes": [
+      [
+        29,
+        29,
+        "  // single_perm_count 是全局 SinglePairPermutation 编号的起始偏移。\n  // 每条 edge 会生成若干个候选 communication pattern；处理完一条 edge 后，\n  // 用这条 edge 的候选数量推进偏移，避免不同 edge 的 permutation index 冲突。\n"
+      ],
+      [
+        30,
+        30,
+        "\n  // edge_vec_ordered_ 是 GraphOfChains 从 chains 中提取并去重后的 edge 顺序表。\n  // BF / WSkip / Sort 后续递归枚举时的 position 就对应这里的顺序。\n"
+      ],
+      [
+        32,
+        32,
+        "\n    // 为当前相邻 task edge 构造所有可能的 TwoTaskPermutations。\n    //\n    // 例如 edge_curr = source -> sink 时，TwoTaskPermutations 会根据两个 task 的\n    // period、job 数、RTA 和 type_trait_，生成这条 edge 上所有可选的\n    // last-reading / graph communication pattern。\n    //\n    // 这些候选被放入 adjacent_two_task_permutations_，后续\n    // TaskSetOptEnumerate::IterateAllPermsBF 会一层递归枚举一条 edge 的候选。\n"
+      ],
+      [
+        35,
+        35,
+        "\n    // 当前 edge 生成了多少个 SinglePairPermutation，就把下一条 edge 的全局\n    // permutation 起始编号向后移动多少。\n"
+      ],
+      [
+        37,
+        37,
+        "\n    // 打印当前 edge 的候选 pattern 数量，便于观察搜索空间规模。\n"
+      ],
+      [
+        60,
+        60,
+        "  // A CPU-only simulation cannot validate an imported suspension-aware bound.\n  if (!dag_tasks_.fixed_wcrt_.empty())\n    return ExamSchedulabilityVariable(best_yet_variable_od_, dag_tasks_, tasks_info_);\n"
+      ],
+      [
+        182,
+        183,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Optimization/TaskSetPermutation.h": {
+    "before": "006265438ea844c1a0074e600fcfddd4aa493d4322c4173e98544ee9c91e6045",
+    "after": "97a0f189f99b65b5c1e6ddcbe7cbc02e5948275d96982de9e3b0d483757c11d1",
+    "changes": [
+      [
+        20,
+        20,
+        "// TOM 系列搜索器的公共基类。\n//\n// 这个类不直接规定“怎么搜索”，而是为 BF / WSkip / Sort 等派生类准备公共数据\n// 和公共操作：\n// - 保存待优化 DAG、任务派生信息、chain graph；\n// - 为每条相邻 task edge 构造可枚举的 TwoTaskPermutations；\n// - 保存当前找到的最优 communication pattern 和对应的 VariableOD；\n// - 提供初始解初始化、结果打包、可调度性检查等公共 helper。\n//\n// 派生类通常只需要决定“按什么顺序枚举 / 是否剪枝”，每个完整候选解的评分和\n// best-yet 状态都复用这里的成员变量。\n"
+      ],
+      [
+        23,
+        23,
+        "  // 完整构造入口：除基础数据结构外，还会根据 type_trait 调用\n  // FindPairPermutations，为每条 chain edge 生成候选 communication patterns。\n"
+      ],
+      [
+        27,
+        27,
+        "  // 基础构造入口：只保存 DAG / chains graph / RTA / variable range 等公共状态。\n  // 不生成 pair permutations，通常由上面的完整构造函数继续补齐。\n"
+      ],
+      [
+        30,
+        30,
+        "  // 初始化 best-yet 解时使用的 baseline。\n  //\n  // DefaultLET: offset=0, deadline=task.deadline 的标准 LET 解。\n  // Maia23:    使用 Maia23 baseline 从固定优先级 schedule 中提取 O/D。\n  // Both 当前没有实现分支；传入会触发 CoutError。\n"
+      ],
+      [
+        32,
+        32,
+        "  // 初始化搜索开始前的 best-yet 解。\n  //\n  // 这一步的目的不是枚举，而是先给优化器一个可比较的初始候选：\n  // 1. 生成 initial 对应的 VariableOD；\n  // 2. 用 Variable2Schedule 把 O/D 转成 job-level schedule；\n  // 3. 从 schedule 反推出当前 chains 上的 ChainsPermutation；\n  // 4. 用 ObjectiveFunction 评分，并尝试写入 best_yet_*。\n"
+      ],
+      [
+        36,
+        36,
+        "    // DefaultLET 对每个 task 使用 offset=0、deadline=原始 deadline。\n"
+      ],
+      [
+        38,
+        38,
+        "    // Maia23 从 fixed-priority schedule 中提取每个 task 的最早 start 和最晚 finish。\n"
+      ],
+      [
+        44,
+        44,
+        "    // 根据 O/D 变量构造一个虚拟 LET schedule。每个 job 的 start / finish 分别\n    // 由 virtual offset / virtual deadline 决定。\n"
+      ],
+      [
+        45,
+        45,
+        "    // 由这个初始 schedule 反推出每条 edge 的 last-reading relationship，\n    // 形成初始 ChainsPermutation。\n"
+      ],
+      [
+        48,
+        48,
+        "    // 如果初始解比当前 best_yet_obj_ 更好，就写入 best_yet_*。\n"
+      ],
+      [
+        51,
+        51,
+        "  // 用一个候选 communication pattern + VariableOD 更新当前最优解。\n  //\n  // 注意：这里不调用 LP，也不检查可调度性；它只负责用 ObjectiveFunction 对给定\n  // 候选进行评分，并在分数更小时更新 best_yet_obj_ / best_yet_variable_od_ /\n  // best_yet_chain_。搜索派生类会在别处生成候选和检查可行性。\n"
+      ],
+      [
+        54,
+        54,
+        "    // 普通 RT/DA/SF objective 的基本评分。\n"
+      ],
+      [
+        57,
+        57,
+        "    // Sensor Fusion 可把 jitter 作为额外权重加入候选解评分；这和 LP 内部\n    // objective 分开，是搜索层选择 best-yet 时的附加评价项。\n"
+      ],
+      [
+        63,
+        63,
+        "    // 只保留 objective 更小的候选。\n"
+      ],
+      [
+        70,
+        70,
+        "  // 为 graph_of_all_ca_chains_ 中每条相邻 task edge 构造 TwoTaskPermutations。\n  // 这些候选是 BF / WSkip / Sort 等搜索器枚举的基本单位。\n"
+      ],
+      [
+        71,
+        71,
+        "\n  // 检查当前 best_yet_variable_od_ 是否可调度。\n  //\n  // 先用 O_i + RTA_i <= D_i 的快速检查；若不满足，再用\n  // SimulateFixedPrioritySched_OD 生成实际 schedule 做更具体的检查。\n"
+      ],
+      [
+        72,
+        72,
+        "\n  // 返回当前搜索器中所有待枚举的 edge，顺序与 adjacent_two_task_permutations_\n  // 对应。\n"
+      ],
+      [
+        73,
+        73,
+        "\n  // 在递归枚举到 position 时，返回尚未访问的未来 edges。Sort / WSkip 类搜索\n  // 可用它估计未完成部分的边界或可行性。\n"
+      ],
+      [
+        74,
+        75,
+        "\n  // 打印一个 ChainsPermutation 在所有 edges 上选择的 local permutation id，\n  // 用于观察优化轨迹和 debug。\n"
+      ],
+      [
+        76,
+        76,
+        "\n  // 只打印指定 edges 上的 local permutation id。\n"
+      ],
+      [
+        79,
+        79,
+        "  // 基于当前 best_yet_*，按 chain 拆分 objective。\n  //\n  // Sort 路径会把这个结果写入 ScheduleResult::obj_per_chain_，便于实验分析每条\n  // chain 对最终 objective 的贡献。\n"
+      ],
+      [
+        85,
+        85,
+        "\n  // 将当前 best_yet_* 打包成 ScheduleResult，但暂不计算 schedulable_。\n  //\n  // 这里重新用 ObjectiveFunction::Obj / Jitter 计算一次结果，而不是直接返回\n  // best_yet_obj_，因为 best_yet_obj_ 可能包含搜索层额外权重，例如 SF jitter\n  // weight；ScheduleResult 中的 obj_ 和 jitter_ 需要分别保存原始语义值。\n"
+      ],
+      [
+        95,
+        95,
+        "    res.chain_opt_ = best_yet_chain_;\n"
+      ],
+      [
+        99,
+        99,
+        "  // 完整结果打包：在 obj_ / jitter_ / variable_opt_ 之外，再检查 best-yet 解的\n  // schedulable_。\n"
+      ],
+      [
+        109,
+        109,
+        "  // 对 adjacent_two_task_permutations_ 重新排序。\n  //\n  // 当前实现主要用于 Sensor Fusion：优先处理与已访问 task 重叠更多的 edge，\n  // 让相关约束更早出现在递归前缀中，便于派生搜索策略更早发现冲突。\n"
+      ],
+      [
+        111,
+        111,
+        "  // 打开额外优化路径。派生类在评估候选解时会据此调用二阶段 virtual deadline\n  // 优化，例如 Maia23 相关变体。\n"
+      ],
+      [
+        114,
+        114,
+        "  // 搜索开始时间，用于全局 timeout 检查。\n"
+      ],
+      [
+        115,
+        115,
+        "\n  // This solver can operate on a single fork group of a sensor-fusion DAG.\n"
+      ],
+      [
+        116,
+        116,
+        "\n  // DAG 的派生任务信息，例如 hyper-period、task 数量和 job 数。\n"
+      ],
+      [
+        117,
+        117,
+        "\n  // 待优化 chains 的图表示，包含去重后的 edge 列表和原始 chain 列表。\n"
+      ],
+      [
+        118,
+        118,
+        "\n  // 每条 edge 对应的一组候选 TwoTaskPermutations，是搜索枚举的基本空间。\n"
+      ],
+      [
+        119,
+        119,
+        "\n  // 当前最优候选的 communication pattern。\n"
+      ],
+      [
+        120,
+        120,
+        "\n  // 当前最优 objective 值。注意它可能包含搜索层附加项，例如 SF jitter weight。\n"
+      ],
+      [
+        121,
+        121,
+        "\n  // 已经评估过的完整 permutation 数量。\n"
+      ],
+      [
+        122,
+        122,
+        "\n  // 当前最优候选对应的 virtual offset/deadline 变量。\n"
+      ],
+      [
+        123,
+        123,
+        "\n  // 每个 task 的 response-time bound，用于 LP 和快速可调度性检查。\n"
+      ],
+      [
+        124,
+        124,
+        "\n  // O/D 变量的上下界范围。\n"
+      ],
+      [
+        125,
+        125,
+        "\n  // 当前 objective 类型，例如 \"ReactionTime\"、\"DataAge\"、\"SensorFusion\"。\n"
+      ],
+      [
+        126,
+        126,
+        "\n  // LP 或候选检查判定为不可行的完整 permutation 数量。\n"
+      ],
+      [
+        127,
+        127,
+        "\n  // 已找到理论最优 objective=0 时置 true，派生搜索器可据此提前停止。\n"
+      ],
+      [
+        128,
+        128,
+        "\n  // 是否启用额外优化阶段，例如 first LP 后再优化 virtual deadline。\n"
+      ],
+      [
+        132,
+        132,
+        "// 计算某个 permutation 对应 edge 的“重叠分数”：它连接的前驱/后继 task 在已选\n// edges 中出现得越多，分数越高。\n"
+      ],
+      [
+        138,
+        138,
+        "\n// 把一个 permutation 的前驱/后继 task 计入 task_id_count，用于后续排序打分。\n"
+      ],
+      [
+        145,
+        145,
+        "// 从待加入 permutation 下标集合中删除 val。\n"
+      ],
+      [
+        146,
+        146,
+        "\n// 从 perm_to_add 中选择与已排序前缀重叠最多的 permutation。prev_sink_id 用于在\n// 分数相同时偏向延续同一个 sink 的 edge。\n"
+      ]
+    ]
+  },
+  "sources/OptimizeMain.cpp": {
+    "before": "db7c02235d2e9273eb89c00d074c7234638024ac49a8620c74c984adb9f4721e",
+    "after": "d08ff7bcba3e6419aee5a47220ae5db6db2623c6c3d46e2c4a5bfd214a86dfbc",
+    "changes": [
+      [
+        3,
+        3,
+        "namespace {\n\nvoid MergeVariableODByTightening(VariableOD& merged,\n                                 const VariableOD& current,\n                                 const TaskSet& tasks) {\n  if (current.size() == 0) return;\n  for (const auto& task : tasks) {\n    const int task_id = task.id;\n    const OD_Vir& od = current.at(task_id);\n    merged.SetOffset(task_id, od.offset);\n    merged.SetDeadlineOnly(task_id, od.deadline);\n  }\n}\n\n}  // namespace\n\n"
+      ],
+      [
+        56,
+        56,
+        "  // Sensor Fusion objective 是按 fork 计算的：多个 source 汇聚到同一个 sink。\n  // 如果两个 fork 之间没有共享 source/sink，就可以把它们看成互不影响的\n  // 子问题分别优化；这样可以减少一次 BF 枚举中需要同时考虑的边数量。\n"
+      ],
+      [
+        57,
+        57,
+        "\n  // 汇总所有独立子 DAG 的结果。obj_ 和 jitter_ 对每个 fork 组是可加的；\n  // schedulable_ 初始化为 true，后面只要任一子问题不可调度就会变为 false。\n"
+      ],
+      [
+        61,
+        61,
+        "  res.variable_opt_ = VariableOD(dag_tasks.GetTaskSet());\n"
+      ],
+      [
+        62,
+        62,
+        "    // GetChainsForSF 不使用 dag.chains_ 中的普通 cause-effect chains，而是把\n    // dag.sf_forks_ 中的每条 source->sink 边转成 {source, sink} 的二元链。\n    // TaskSetOptEnumerate 仍然负责 BF 枚举，只是这里枚举的是 SF fork 边上的\n    // graph communication pattern。\n"
+      ],
+      [
+        64,
+        64,
+        "\n    // 对当前独立 fork 组执行暴力枚举，并用 ObjSensorFusion 计算该组的\n    // sensor-fusion 差值和 jitter。\n"
+      ],
+      [
+        65,
+        65,
+        "\n    // 独立 fork 组之间的 SF objective / jitter 在当前实现中按和汇总。\n"
+      ],
+      [
+        67,
+        67,
+        "\n    // 总体可调度性要求每个子问题的最优变量赋值都可调度。\n"
+      ],
+      [
+        69,
+        70,
+        "\n    MergeVariableODByTightening(res.variable_opt_,\n                                task_sets_perms.best_yet_variable_od_,\n                                dag_tasks.GetTaskSet());\n"
+      ],
+      [
+        82,
+        82,
+        "  res.variable_opt_ = VariableOD(dag_tasks.GetTaskSet());\n"
+      ],
+      [
+        92,
+        94,
+        "    MergeVariableODByTightening(res.variable_opt_,\n                                task_sets_perms.best_yet_variable_od_,\n                                dag_tasks.GetTaskSet());\n"
+      ]
+    ]
+  },
+  "sources/OptimizeMain.h": {
+    "before": "7433dd5bdcb25688e2672e67b9d1cc57b81e7833d6718af63b60ee456b9b5cd3",
+    "after": "9fbc8f920267af850b95d37d6d0cdcf09e86b75613379d5ee338e70479374b40",
+    "changes": [
+      [
+        13,
+        13,
+        "// 打印一次优化结果的辅助信息，例如 permutation 迭代次数和 best permutation。\n// 具体输出受 debugMode 控制。\n"
+      ],
+      [
+        16,
+        16,
+        "// Martinez18 Data Age baseline 入口，只用于 DA 相关对比实验。\n"
+      ],
+      [
+        18,
+        18,
+        "// offset-only 的 TOM Sort 入口，用于只优化 offset 的变体。\n"
+      ],
+      [
+        20,
+        20,
+        "// Implicit Communication baseline 入口。\n//\n// 先模拟 fixed-priority schedule，再从实际 schedule 推导 communication\n// relationship，最后调用对应 ObjectiveFunctionBase 计算 objective / jitter。\n"
+      ],
+      [
+        45,
+        45,
+        "// Sensor Fusion 的 TOM_BF 专用入口。\n// 实现在 OptimizeMain.cpp 中，会按 independent forks 拆分子 DAG 后分别优化。\n"
+      ],
+      [
+        47,
+        47,
+        "// TOM brute-force graph communication pattern 枚举入口。\n//\n// 普通 RT/DA objective 直接使用 TaskSetOptEnumerate；Sensor Fusion 因为需要\n// 处理 independent forks，会分发到 PerformTOM_OPT_BF_SF。\n"
+      ],
+      [
+        52,
+        52,
+        "  // 根据 objective 的 type_trait 决定 BF 枚举入口：\n  //\n  // 1. Sensor Fusion:\n  //    IfSF_Trait 只在 type_trait == \"SensorFusion\" 时返回 true。SF 的\n  //    objective 面向 fork 结构，不是普通的单条 cause-effect chain；同一个\n  //    sink 可能汇聚多个 source，所以需要先在 PerformTOM_OPT_BF_SF 中按\n  //    independent forks 拆成子 DAG，再用 GetChainsForSF 把每个 fork 的\n  //    source/sink 转成枚举器可处理的直接链。\n  //\n  // 2. ReactionTime / DataAge:\n  //    这类 objective 本来就是基于 dag_tasks.chains_ 中声明的链计算，\n  //    因此可以直接构造 TaskSetOptEnumerate，并对这些 chains 做 brute-force\n  //    graph communication pattern 枚举。\n"
+      ],
+      [
+        59,
+        59,
+        "  // 大目标值通常表示 infeasible / timeout 等失败路径，回退到 Standard LET。\n"
+      ],
+      [
+        69,
+        69,
+        "// Sensor Fusion 的 Enum-with-skip 专用入口。\n// enable_extra_opt 为 true 时会打开额外优化路径。\n"
+      ],
+      [
+        72,
+        72,
+        "// TOM backtracking / skip infeasible 入口。\n//\n// 相比 BF，它在枚举过程中使用 partial feasibility 剪枝，跳过明显不可行分支。\n"
+      ],
+      [
+        76,
+        76,
+        "  // SF objective 仍然走专用入口；普通 objective 使用 TaskSetOptEnumWSkip。\n"
+      ],
+      [
+        84,
+        84,
+        "  // 若优化失败，使用 Standard LET baseline 保底。\n"
+      ],
+      [
+        94,
+        94,
+        "// TOM Enum-with-skip + Maia23 extra optimization 入口。\n//\n// 普通 objective 通过 EnableExtraOptimization 打开二次优化；SF objective\n// 将 enable_extra_opt 传给专用分支。\n"
+      ],
+      [
+        107,
+        107,
+        "  // 若优化失败，使用 Standard LET baseline 保底。\n"
+      ],
+      [
+        117,
+        117,
+        "// TOM sorted / symbolic pruning 入口。\n//\n// TaskSetOptSorted 会利用已知 feasible / dominated candidates 剪枝，并记录\n// per-chain objective，适合 RT/DA 等普通 objective。\n"
+      ],
+      [
+        124,
+        124,
+        "  // 若优化失败，使用 Standard LET baseline 保底。\n"
+      ],
+      [
+        129,
+        129,
+        "  // Sort 路径额外保存每条 chain 的 objective 分解，便于实验分析。\n"
+      ],
+      [
+        134,
+        134,
+        "// TOM Sort + Maia23 extra optimization 入口。\n//\n// 在 sorted pruning 基础上启用额外优化，并在返回前显式检查优化解可调度性。\n"
+      ],
+      [
+        142,
+        142,
+        "  // 若优化失败，使用 Standard LET baseline 保底。\n"
+      ],
+      [
+        145,
+        145,
+        "  // Maia23 extra optimization 后再次检查最终 variable assignment 是否可调度。\n"
+      ]
+    ]
+  },
+  "sources/Permutations/ChainsPermutation.cpp": {
+    "before": "3e472d6b12f98836443250a3def63e323859f7da18f6020e8835cb0c4a6a5f4c",
+    "after": "e1aefb49ab2f8572140245f26ec83e9e261d4d8f0b581896d429d5a3a6f5cb46",
+    "changes": [
+      [
+        103,
+        105,
+        "  } else if (IfLastRead_Trait(perm_prev.type_trait_)) {\n"
+      ],
+      [
+        126,
+        128,
+        "  } else if (IfLastRead_Trait(perm_prev.type_trait_)) {\n"
+      ],
+      [
+        155,
+        157,
+        "    } else if (IfLastRead_Trait(perm_prev.type_trait_)) {\n"
+      ],
+      [
+        330,
+        331,
+        "  } else if (IfLastRead_Trait(ineq.type_trait_)) {\n"
+      ],
+      [
+        355,
+        356,
+        "  } else if (IfLastRead_Trait(ineq.type_trait_)) {\n"
+      ]
+    ]
+  },
+  "sources/Permutations/GraphOfChains.h": {
+    "before": "88b347fd6a2e33d346028584b3224a31c8848dc7db2501452d4689a7c64ba79b",
+    "after": "bd752863360f1e93277cd3c1e8c9eb143ad21ead8e3017a79e51ec41a37e6802",
+    "changes": [
+      [
+        10,
+        10,
+        "// 返回所有 chains 中最长 chain 的节点数。\n// GraphOfChains.cpp 用它按 chain 的第 0 条边、第 1 条边、... 分层扫描 edges。\n"
+      ],
+      [
+        11,
+        11,
+        "\n// 将一组 cause-effect chains 压缩成“去重后的相邻 task edge 图”。\n//\n// 输入 chains 的形式类似：\n//   {{0, 1, 2}, {3, 1, 2}}\n// 表示两条端到端 chain。GraphOfChains 会把每条 chain 拆成相邻 edge：\n//   0->1, 1->2, 3->1, 1->2\n// 并对重复 edge 去重，最终保存为：\n// - edge_records_：用于快速判断某条 edge 是否已经出现；\n// - edge_vec_ordered_：用于后续优化器按稳定顺序枚举 edge；\n// - prev_tasks_ / next_tasks_：用于查询某个 task 在这些 chains 中的直接前驱/后继。\n//\n// 在 Sensor Fusion 路径中，GetChainsForSF 会把 fork source->sink 转成二元 chain，\n// 所以这里的 edge 通常就是每条 SF source->sink 通信边。\n"
+      ],
+      [
+        14,
+        14,
+        "\n  // 根据 chains 构造去重 edge 图。\n  //\n  // 构造函数会按 edge 在 chain 中的位置分层扫描：先收集所有 chain 的第 1 条边，\n  // 再收集第 2 条边，以此类推。这样 edge_vec_ordered_ 的顺序更接近端到端数据流\n  // 的层次，而不是先完整扫描第一条 chain 再扫描下一条 chain。\n"
+      ],
+      [
+        16,
+        16,
+        "  // 查询 task_id 在当前 chains graph 中的直接前驱 tasks。\n  // 如果没有前驱，返回空 vector，而不是报错。\n"
+      ],
+      [
+        18,
+        18,
+        "  // 查询 task_id 在当前 chains graph 中的直接后继 tasks。\n  // 如果没有后继，返回空 vector，而不是报错。\n"
+      ],
+      [
+        21,
+        21,
+        "  // 原始输入 chains。ObjectiveFunction 和 LP 层仍会用它恢复每条完整 chain 的语义。\n"
+      ],
+      [
+        22,
+        22,
+        "\n  // 去重后的 edge 集合，主要用于 O(1) 判断 edge 是否已存在。\n"
+      ],
+      [
+        23,
+        23,
+        "\n  // 去重后的 edge 顺序表。TaskSetPermutation::FindPairPermutations 会按这个顺序\n  // 为每条 edge 构造 TwoTaskPermutations；BF 递归中的 position 也对应这个顺序。\n"
+      ],
+      [
+        24,
+        24,
+        "\n  // task_id -> 直接前驱 task ids。\n  // 例如 chains 中存在 0->2 和 1->2，则 prev_tasks_[2] = {0, 1}。\n"
+      ],
+      [
+        26,
+        26,
+        "\n  // task_id -> 直接后继 task ids。\n  // 例如 chains 中存在 2->3 和 2->4，则 next_tasks_[2] = {3, 4}。\n"
+      ],
+      [
+        30,
+        31,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Permutations/PermutationInequality.cpp": {
+    "before": "7d13e880789fad1b665271cade0623c9ab5cd6ca54845f9680c22c970626693f",
+    "after": "b72f0dc8c12b8b310575c9560ff8e89a190a6bfa4ecd0eb433c07278299a6f73",
+    "changes": [
+      [
+        78,
+        79,
+        "  } else if (IfLastRead_Trait(type_trait)) {\n"
+      ],
+      [
+        94,
+        95,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Permutations/PermutationInequality.h": {
+    "before": "b798e09ffe41c94b724341dcf12d8efe6803edb00ef1b4ce35a0286a9c54a390",
+    "after": "10e0f6fbaaea330200e7d31fdc1b09d710347fe049cb39522bc4cf2c8fae64d8",
+    "changes": [
+      [
+        60,
+        61,
+        "    } else if (IfLastRead_Trait(type_trait)) {\n"
+      ],
+      [
+        153,
+        154,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Permutations/TwoTaskPermutations.cpp": {
+    "before": "fdd2e5c383e83ce3d1bd7fa6a922904d7ccb26a5d7ddfa127fe9ea9700384755",
+    "after": "f1586dd2638cd64561a99d04ded37a45a19a29d00642ced482ab2bf0b1e037a7",
+    "changes": [
+      [
+        80,
+        81,
+        "  } else if (IfLastRead_Trait(type_trait_)) {\n"
+      ],
+      [
+        123,
+        125,
+        "  } else if (IfLastRead_Trait(type_trait_)) {  // SF also uses LastReadJob to record\n"
+      ]
+    ]
+  },
+  "sources/Permutations/TwoTaskPermutationsIterator.cpp": {
+    "before": "75ba14e9ba45f9ffa8bfd51b985a43efacb338ef07c81da1c1827c95ff6567ac",
+    "after": "5ec026aee050ca81cb02641300727dca7ea1d560df18982c8612e6fdc9706e14",
+    "changes": [
+      [
+        10,
+        11,
+        "  } else if (IfLastRead_Trait(type_trait)) {\n"
+      ],
+      [
+        125,
+        126,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/RTA/RTA_LL.cpp": {
+    "before": "a3c58af5642cb431bbc12b70d1b0060a4e213f1708ae14b420e2126649ebde06",
+    "after": "d678212aaca857abeeb2e8b81242decc5793284e7c4ab6b73794d55a48321a10",
+    "changes": [
+      [
+        13,
+        13,
+        "  if (!dag_tasks.fixed_wcrt_.empty()) {\n    if (dag_tasks.fixed_wcrt_.size() != dag_tasks.GetTaskSet().size())\n      throw std::invalid_argument(\"Incomplete fixed WCRT vector\");\n    const auto &task = dag_tasks.GetTask(task_id);\n    const int bound = dag_tasks.fixed_wcrt_.at(task_id);\n    if (bound <= 0 || bound < task.executionTime || bound > task.period)\n      throw std::invalid_argument(\"Invalid fixed WCRT bound\");\n    return bound;\n  }\n"
+      ]
+    ]
+  },
+  "sources/TaskModel/DAG_Model.cpp": {
+    "before": "46d5a71fe7e4d5b8df07a972df3e94675569d9e2f87c3ae3c96b5fff929f91ac",
+    "after": "4d4f8c8df071f0db785841492cf39c7928e29ec5baed9ff6b5e557589c96caa6",
+    "changes": [
+      [
+        4,
+        4,
+        "// 在 Boost Graph 上从 root 到 target 查找一条最短路径。\n//\n// 这里使用 BFS 记录每个 vertex 的 predecessor，然后从 target 反向回溯到\n// root。返回值是 task id 序列；如果 target 不可达，则返回空 vector。\n"
+      ],
+      [
+        6,
+        7,
+        "  // 从 root 出发做 BFS，并在遍历边时记录每个节点的 predecessor。\n"
+      ],
+      [
+        24,
+        24,
+        "// 打印一组 cause-effect chains。每条 chain 是 task id 的有序序列。\n"
+      ],
+      [
+        34,
+        37,
+        "// mapPrev 的含义：\n//   mapPrev[next_task_id] = {prev tasks...}\n// 也就是 key 是后继 task，value 是它依赖的所有前驱 tasks。\n// CSV 里的 \"*a,b\" 在 ReadDAG_Tasks 中解析为 edge a -> b，并写入 mapPrev[b]。\n"
+      ],
+      [
+        39,
+        39,
+        "// 根据 DAG_Model::tasks 和 mapPrev 构造 Boost Graph。\n//\n// vertex_name 保存 task id；indexesBGL 保存 task id 到 Boost vertex 的映射。\n// 后续 shortest_paths 和 DAG 图操作都基于这个 graph_。\n"
+      ],
+      [
+        41,
+        42,
+        "  // 用 vertex_name 属性记录 Boost vertex 对应的全局 task id。\n"
+      ],
+      [
+        44,
+        45,
+        "  // 建立 task id -> Boost vertex 的反查表。\n"
+      ],
+      [
+        60,
+        62,
+        "  // 根据 mapPrev 添加 DAG edge：prev task -> next task。\n"
+      ],
+      [
+        63,
+        65,
+        "    const TaskSet& tasksPrev = itr->second;\n"
+      ],
+      [
+        73,
+        73,
+        "// 打印 task 参数和 DAG edge，主要用于调试输入是否被正确读入。\n"
+      ],
+      [
+        82,
+        82,
+        "// 打印当前 DAG_Model 中保存的 cause-effect chains。\n"
+      ],
+      [
+        92,
+        92,
+        "// 统计 DAG 中 edge 数量。mapPrev 的每个 value 元素对应一条 prev -> next edge。\n"
+      ],
+      [
+        100,
+        100,
+        "// 查找 source tasks：没有任何 predecessor 的 task。\n//\n// 做法是先把所有 task id 放入集合，再删除所有出现在 mapPrev key 中的 task；\n// 剩下的 task 从未作为 next task 依赖别人，因此是 DAG source。\n"
+      ],
+      [
+        114,
+        114,
+        "\n// 查找 sink tasks：没有任何 successor 的 task。\n//\n// 做法是先把所有 task id 放入集合，再删除所有出现在 predecessor 列表中的 task；\n// 剩下的 task 从未作为别人的前驱，因此没有后继，是 DAG sink。\n"
+      ],
+      [
+        131,
+        131,
+        "// 从 source tasks 到 sink tasks 随机挑选若干条可达路径作为 cause-effect chains。\n//\n// chain_length 为 0 时不限制长度；大于 0 时只保留长度至少为 chain_length 的\n// shortest path。这里使用 shortest_paths 在 Boost Graph 上找 source->sink 路径。\n"
+      ],
+      [
+        159,
+        159,
+        "// 按 processor id 对 task 分组，并在每个 processor 内按优先级排序。\n// RTA 和 fixed-priority schedule 相关逻辑会使用这些 per-processor task sets。\n"
+      ],
+      [
+        172,
+        172,
+        "\n// 对每个 processor 上的 tasks 按 priority 从高到低排序，并记录 task 在本\n// processor task set 中的位置。\n"
+      ],
+      [
+        185,
+        185,
+        "// 记录 task id 到 tasks vector 下标的映射。\n// 这样后续可以通过 GetTask(task_id) 快速拿到对应 Task。\n"
+      ],
+      [
+        191,
+        191,
+        "// 从 DAG 中随机选择若干个 Sensor Fusion forks。\n//\n// 一个 sink 如果有多个 predecessor，且 predecessor 数量落在给定范围内，\n// 就可以作为一个 fork：source 为所有前驱 task id，sink 为当前 task id。\n"
+      ],
+      [
+        209,
+        209,
+        "// 统计所有 SF forks 在一个 hyper-period 内会产生多少个 sink job instance。\n// 每个 sink job instance 都会对应一次 SF time-disparity 计算。\n"
+      ],
+      [
+        218,
+        218,
+        "\n// 将 (fork_index, sink_job_index) 映射到全局 SF instance 下标。\n// 前面的 forks 的 instance 数量会作为当前 fork 的偏移量。\n"
+      ],
+      [
+        228,
+        229,
+        "// 将形如 \"0, 1, 2\" 的字符串解析成整数 vector。\n// 当前解析逻辑依赖 stringstream 的整数读取能力，会自动跳过空白。\n"
+      ],
+      [
+        239,
+        239,
+        "// 读取带 DAG 扩展信息的 task CSV。\n//\n// 普通 task 行由 ReadTaskSet 读取；本函数继续解析特殊行：\n//   *a,b          表示 edge a -> b，写入 mapPrev[b]\n//   @Chain:...    表示一条 cause-effect chain\n//   @Fork_source  暂存当前 SF fork 的 source task ids\n//   @Fork_sink    补齐当前 SF fork 的 sink，并写入 sf_forks\n//\n// chainNum 用于限制最终保留的 chain 数量；如果文件中 chain 数更多，会截断。\n"
+      ],
+      [
+        258,
+        259,
+        "  SF_Fork fork_temp;  // 暂存 @Fork_source，等读到 @Fork_sink 后组成完整 fork。\n"
+      ],
+      [
+        267,
+        267,
+        "        // 解析 DAG edge 行：*a,b 表示 a -> b，也就是 b 依赖 a。\n"
+      ],
+      [
+        280,
+        280,
+        "          // 解析 cause-effect chain，例如 @Chain:0, 1, 2。\n"
+      ],
+      [
+        284,
+        284,
+        "          // 解析 Sensor Fusion fork 的 source 列表，等待后续 Fork_sink 补齐。\n"
+      ],
+      [
+        288,
+        288,
+        "          // 解析 Sensor Fusion fork 的 sink，并把当前 fork 写入 sf_forks。\n"
+      ],
+      [
+        298,
+        298,
+        "    // 如果调用方只需要前 chainNum 条 chain，则在这里截断。\n"
+      ],
+      [
+        309,
+        309,
+        "// 检查 DAG_Model 中是否存在共享 task 节点的 cause-effect chains。\n// 任意两条不同 chain 只要有一个 task id 相同，就返回 true。\n"
+      ],
+      [
+        325,
+        326,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/TaskModel/DAG_Model.h": {
+    "before": "f70e084027cd04e8e850ff7b724055b7df91abd0c459bed2cba85f782198d7da",
+    "after": "78659783bacd9a4ee9bfdf64865aba9260dc195cabaaa285081a2ffcbfe7c5b2",
+    "changes": [
+      [
+        21,
+        21,
+        "// DAG_Model 使用 Boost Graph 保存 task 之间的有向依赖关系。\n// 顶点属性 vertex_name_t 存 task id，边属性 edge_name_t 目前只保留类型能力。\n"
+      ],
+      [
+        25,
+        26,
+        "// 从 Boost vertex 读取 task id 的属性映射。\n"
+      ],
+      [
+        31,
+        31,
+        "// task id -> Boost vertex 的映射，便于在任务模型和 Boost Graph 之间转换。\n"
+      ],
+      [
+        36,
+        36,
+        "\n// Sensor Fusion fork 描述多个 source tasks 汇入同一个 sink task 的结构。\n// 例如 source={0,3}, sink=1 表示 task 0 和 task 3 的数据都被 task 1 读取。\n"
+      ],
+      [
+        41,
+        42,
+        "  // source task ids\n"
+      ],
+      [
+        43,
+        43,
+        "  // sink task id\n"
+      ],
+      [
+        48,
+        48,
+        "// 在 Boost Graph 上从 root 到 target 找一条最短路径，返回 task id 序列。\n"
+      ],
+      [
+        52,
+        52,
+        "// 打印 cause-effect chains，每条 chain 是一串 task id。\n"
+      ],
+      [
+        53,
+        56,
+        "\n// MAP_Prev 保存 DAG edge 的反向索引：\n//   mapPrev[next_task_id] = predecessor task set\n// 即 key 是后继 task，value 是所有必须先完成的前驱 tasks。\n// CSV 中 \"*a,b\" 表示 edge a -> b，会写入 mapPrev[b]。\n"
+      ],
+      [
+        58,
+        58,
+        "\n// DAG_Model 是任务集合上的 DAG 语义层。\n//\n// 它在 TaskSet 基础上维护：\n//   - mapPrev: task 依赖边\n//   - graph_/indexesBGL_: Boost Graph 表示\n//   - chains_: RT/DA 等 cause-effect chain 分析入口\n//   - sf_forks_: Sensor Fusion / Time Disparity 分析入口\n//   - processor2taskset_: fixed-priority RTA/schedule 使用的处理器分组\n"
+      ],
+      [
+        60,
+        60,
+        "  // Empty preserves the ordinary CPU RTA path. Indexed by original task id.\n  std::vector<int> fixed_wcrt_;\n\n"
+      ],
+      [
+        62,
+        62,
+        "  // 完整构造函数：记录 task 位置，构造 Boost Graph，随机生成 chains，\n  // 按 processor 分类 task，并按参数随机选取 SF forks。\n"
+      ],
+      [
+        74,
+        74,
+        "  // 只给定 tasks 和 mapPrev 时，不随机生成 chains / forks。\n"
+      ],
+      [
+        77,
+        77,
+        "  // 给定 cause-effect chain 数量时，随机生成对应数量的 chains。\n"
+      ],
+      [
+        80,
+        80,
+        "  // 将 tasks + mapPrev 转成 Boost Graph，并返回 task id 到 vertex 的映射。\n"
+      ],
+      [
+        82,
+        82,
+        "  // 重建 graph_ 和 indexesBGL_，通常在构造阶段调用。\n"
+      ],
+      [
+        86,
+        86,
+        "  // 添加一条 prevIndex -> nextIndex 的 DAG edge。\n"
+      ],
+      [
+        90,
+        90,
+        "  // 打印 task 参数和 DAG edges。\n"
+      ],
+      [
+        92,
+        92,
+        "  // 打印当前保存的 cause-effect chains。\n"
+      ],
+      [
+        94,
+        94,
+        "  // 返回 DAG edge 总数。\n"
+      ],
+      [
+        96,
+        96,
+        "  // 在当前 DAG 上从 source tasks 到 sink tasks 随机选取若干条 chains。\n"
+      ],
+      [
+        98,
+        98,
+        "\n  // 从拥有多个 predecessors 的 sink tasks 中随机选取 Sensor Fusion forks。\n"
+      ],
+      [
+        100,
+        100,
+        "\n  // 手动设置 cause-effect chains，常用于从 CSV 显式读入 chains 后覆盖随机结果。\n"
+      ],
+      [
+        101,
+        101,
+        "\n  // 查找没有 predecessor 的 DAG source tasks。\n"
+      ],
+      [
+        102,
+        102,
+        "\n  // 查找没有 successor 的 DAG sink tasks。\n"
+      ],
+      [
+        104,
+        104,
+        "  // 按 processor id 对 tasks 分组，并调用 SortTaskSetForEachProcessor 排序。\n"
+      ],
+      [
+        105,
+        105,
+        "\n  // 对每个 processor 上的 tasks 按 fixed-priority 顺序排序。\n"
+      ],
+      [
+        106,
+        106,
+        "\n  // 建立 task id 到 tasks vector 下标的映射，供 GetTask / GetTaskIndex 使用。\n"
+      ],
+      [
+        108,
+        108,
+        "  // 返回所有 SF forks 在一个 hyper-period 内对应的 sink job instance 总数。\n"
+      ],
+      [
+        109,
+        109,
+        "\n  // 将某个 fork 内的 sink job 下标映射为全局 SF instance 下标。\n"
+      ],
+      [
+        112,
+        112,
+        "  // 返回底层 TaskSet。\n"
+      ],
+      [
+        114,
+        114,
+        "  // 由 task id 查 tasks vector 下标。\n"
+      ],
+      [
+        117,
+        117,
+        "\n  // 由 task id 直接取得 Task。\n"
+      ],
+      [
+        121,
+        122,
+        "  // data members\n"
+      ],
+      [
+        123,
+        123,
+        "  // 原始 periodic tasks。\n"
+      ],
+      [
+        124,
+        124,
+        "\n  // DAG 依赖边：mapPrev[next_task_id] = predecessor task set。\n"
+      ],
+      [
+        125,
+        125,
+        "\n  // Boost Graph 表示及 task id -> vertex 映射。\n"
+      ],
+      [
+        127,
+        127,
+        "\n  // cause-effect chains，主要用于 Reaction Time / Data Age 分析。\n"
+      ],
+      [
+        128,
+        128,
+        "\n  // processor id -> 该 processor 上的 tasks，用于 RTA / fixed-priority 调度。\n"
+      ],
+      [
+        129,
+        129,
+        "\n  // task id -> 在所属 processor task set 中的位置。\n"
+      ],
+      [
+        130,
+        130,
+        "\n  // task id -> tasks vector 中的位置。\n"
+      ],
+      [
+        131,
+        131,
+        "\n  // Sensor Fusion / Time Disparity 使用的 fork 集合。\n"
+      ],
+      [
+        134,
+        135,
+        "// 读取包含 DAG 扩展信息的 CSV。普通 task 行由 ReadTaskSet 解析；\n// \"*a,b\"、\"@Chain\"、\"@Fork_source\"、\"@Fork_sink\" 等特殊行在实现中解析。\n// chainNum 控制最终读入 DAG_Model 的 cause-effect chain 数量。\n"
+      ],
+      [
+        138,
+        138,
+        "// 检查 DAG 中是否存在共享 task 节点的 cause-effect chains。\n"
+      ],
+      [
+        140,
+        140,
+        "// 生成批量实验数据文件名，例如 dag-set-N5-003-syntheticJobs.csv。\n"
+      ],
+      [
+        146,
+        147,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  },
+  "sources/Utils/JobCEC.h": {
+    "before": "9428170efcfe4bc2e089c2030ca316c39d6818401d77dea569d595a822bde74c",
+    "after": "06c9ba541a0e336418e72d3f6bfa60a87f7e94c06931e6e680efc3898abc1a38",
+    "changes": [
+      [
+        8,
+        8,
+        "\n// JobCEC 表示一个具体 job instance。\n//\n// taskId: 该 job 属于哪个 periodic task。\n// jobId:  该 task 的第几个 job instance。jobId 可以为负数，也可以超过一个\n//         hyper-period 内的 job 数；很多 communication / data-age 计算会向前\n//         或向后查找跨 hyper-period 的 source/sink jobs。\n//\n// 例如 JobCEC(2, 3) 表示 task 2 的第 3 个 job；JobCEC(0, -1) 表示 task 0\n// 在当前 hyper-period 前一个周期的 job。\n"
+      ],
+      [
+        11,
+        11,
+        "\n    // 默认构造一个无效 job，占位使用。\n"
+      ],
+      [
+        12,
+        12,
+        "\n    // 用 task id 和 job instance id 构造。\n"
+      ],
+      [
+        13,
+        13,
+        "\n    // 允许从 pair<taskId, jobId> 直接构造，便于 map/vector 中转换。\n"
+      ],
+      [
+        14,
+        14,
+        "\n    // 将 job 映射到第一个 hyper-period 内的等价 job。\n    //\n    // 只保留 taskId，不改变 task；jobId 对该 task 在 hyper-period 内的实例数取模。\n    // 注意：C++ 对负数取模仍可能为负，因此调用方要理解负 jobId 的语义。\n"
+      ],
+      [
+        19,
+        19,
+        "    // 完整相等：taskId 和 jobId 都必须相同。\n"
+      ],
+      [
+        24,
+        24,
+        "    // hyper-period 内等价判断。\n    //\n    // 如果两个 jobs 属于同一个 task，并且它们的 jobId 映射到同一个\n    // hyper-period 内实例位置，就认为二者等价。\n"
+      ],
+      [
+        32,
+        32,
+        "    // 生成调试友好的字符串，例如 T2_3。\n"
+      ],
+      [
+        37,
+        37,
+        "// job 的绝对 deadline：activation time + task 相对 deadline。\n// 这里使用原始 task deadline，不是优化变量里的 virtual deadline。\n"
+      ],
+      [
+        43,
+        43,
+        "// 返回 job 所属 task 的 period。\n"
+      ],
+      [
+        48,
+        48,
+        "// job 的绝对释放/激活时间：period * jobId。\n// 若 jobId 为负数，该时间也会落在当前 hyper-period 之前。\n"
+      ],
+      [
+        53,
+        53,
+        "// 按 start time 对 (start, finish, job) 记录排序。\n"
+      ],
+      [
+        56,
+        56,
+        "// 打印求解向量 x 对应的 job schedule，主要用于调试。\n"
+      ],
+      [
+        60,
+        60,
+        "//\n// 返回一个压平的一维 id：先把 jobId 映射到 hyper-period 内，再加上所有更小\n// taskId 的实例数偏移。常用于把二维 (taskId, jobId) 映射到数组下标。\n"
+      ],
+      [
+        65,
+        65,
+        "//\n// 与 GetJobUniqueId 类似，但显式处理 jobId 超过当前 hyper-period 的情况。\n"
+      ],
+      [
+        69,
+        69,
+        "// 通过 task id 返回该 task 的 execution time。\n"
+      ],
+      [
+        73,
+        73,
+        "\n// 通过 JobCEC 返回其所属 task 的 execution time。\n"
+      ],
+      [
+        83,
+        83,
+        "    // 允许 JobCEC 作为 unordered_map / unordered_set 的 key。\n    // 当前 hash 假设 jobId 的常见范围不会让 taskId * 1e4 + jobId 大量冲突。\n"
+      ],
+      [
+        93,
+        93,
+        "\n    // 在某个线性实例序列中的起止位置，常用于删除/插入实例后修正下标。\n"
+      ],
+      [
+        95,
+        95,
+        "    // 删除 instIndex 位置的实例后，所有位于该位置之后的 start/finish 下标前移。\n"
+      ],
+      [
+        103,
+        103,
+        "    // 插入 instIndex 位置的实例后，所有位于该位置及之后的 start/finish 下标后移。\n"
+      ],
+      [
+        112,
+        112,
+        "    // 起始实例下标。\n"
+      ],
+      [
+        113,
+        113,
+        "\n    // 结束实例下标。\n"
+      ],
+      [
+        114,
+        115,
+        "};\n"
+      ]
+    ]
+  },
+  "sources/Utils/Parameters.cpp": {
+    "before": "7932d592626f73d47c9579ffbe3c51d4dc2983a2a92d7497a8ebf45a3e08ab3f",
+    "after": "b92570acb82790cbf51656b12864be368e71b512cbe013952c4ddac57470d4c3",
+    "changes": [
+      [
+        16,
+        16,
+        "int CPLEX_THREADS = 1;\ndouble GLOBAL_TD_DATA_AGE_BOUND = -1;\n"
+      ],
+      [
+        44,
+        45,
+        "}  // namespace GlobalVariablesDAGOpt\n"
+      ]
+    ]
+  },
+  "sources/Utils/Parameters.h": {
+    "before": "4a7c6526d1b816123d5d26b318030013be63ed07441f4b2d6147a8ae7073f460",
+    "after": "67f623181443f10ff9926062ed43f5ad47cf13d8722a19f96b11515b9e698ac0",
+    "changes": [
+      [
+        15,
+        15,
+        "extern int CPLEX_THREADS;\nextern double GLOBAL_TD_DATA_AGE_BOUND;\n"
+      ],
+      [
+        35,
+        36,
+        "}  // namespace GlobalVariablesDAGOpt\n"
+      ]
+    ]
+  },
+  "sources/Utils/ScheduleResults.h": {
+    "before": "f9c1f4e3bdccfcd8d54cc91b5dd9237097e0cb74f540e2b37feb71ccf768e81a",
+    "after": "b42906908a2ac123ec898b9b40a513b943c48fef855c913015098a7d23144281",
+    "changes": [
+      [
+        5,
+        5,
+        "#include \"sources/Permutations/ChainsPermutation.h\"\n"
+      ],
+      [
+        16,
+        16,
+        "  ChainsPermutation chain_opt_;        // optional\n"
+      ],
+      [
+        73,
+        74,
+        "}  // namespace DAG_SPACE\n"
+      ]
+    ]
+  }
+}

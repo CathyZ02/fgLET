@@ -1,0 +1,58 @@
+{
+  "graph": {
+    "ticks_per_ms": 2,
+    "time_unit": "ms",
+    "include_execution_time_in_scale": true,
+    "guards_ticks": [
+      15,
+      16
+    ],
+    "suite": "main"
+  },
+  "nodes": [
+    {
+      "id": 0,
+      "processor_id": 1,
+      "period": 2.0,
+      "phase": 0.5,
+      "execution_time": 0.5,
+      "deadline": 1.5
+    },
+    {
+      "id": 1,
+      "processor_id": 2,
+      "period": 3.0,
+      "phase": 0.0,
+      "execution_time": 0.5,
+      "deadline": 3.0
+    },
+    {
+      "id": 2,
+      "processor_id": 3,
+      "period": 1.5,
+      "phase": 0.0,
+      "execution_time": 0.5,
+      "deadline": 1.5
+    }
+  ],
+  "links": [
+    {
+      "source": 0,
+      "target": 2
+    },
+    {
+      "source": 1,
+      "target": 2
+    }
+  ],
+  "ECs": [
+    [
+      0,
+      2
+    ],
+    [
+      1,
+      2
+    ]
+  ]
+}

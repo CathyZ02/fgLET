@@ -1,0 +1,177 @@
+directed: true
+multigraph: false
+graph:
+  benchmark: WATERS Industrial Challenge 2019
+  application_version: final / ChallengeModel_release_fix
+  timing_unit: ms
+  let_instantiation: defLET
+  deadline_policy: implicit (D_i = T_i)
+  planner_period_fix: T_Planner = 15 ms
+  deployment_source: Casini et al., arXiv:2205.06773, Table 2, Min-Max Latency RR
+    solution
+  cpu_scheduling: partitioned preemptive fixed-priority
+  priority_convention: larger numeric value = higher priority
+  accelerator_policy: round-robin (RR); only Detection is accelerated
+  wcrt_analysis: Casini et al. jitter-based self-suspension RTA, Eq. (2)
+  accelerator_suspension_bound: Casini et al. RR bound, Eq. (9); S_Detection = 116
+    ms because no other task is accelerated
+  hyperperiod: 13200
+  note: A57/Denver CPU WCETs are the Table 2 values used by Casini et al. Planner
+    uses the official corrected period/deadline 15 ms. The resulting WCRT bounds were
+    recomputed as least fixed points, not copied from Fig. 7.
+nodes:
+- id: 0
+  name: Lidar_Grabber
+  period: 33
+  deadline: 33
+  execution_time: 10.868
+  core: 5
+  processor_type: Denver
+  priority: 8
+  accelerated: false
+  wcrt_bound: 10.868
+  schedulable: true
+- id: 1
+  name: Localization
+  period: 400
+  deadline: 400
+  execution_time: 294.808
+  core: 4
+  processor_type: Denver
+  priority: 7
+  accelerated: false
+  wcrt_bound: 294.808
+  schedulable: true
+- id: 2
+  name: CANbus_polling
+  period: 10
+  deadline: 10
+  execution_time: 0.632
+  core: 1
+  processor_type: A57
+  priority: 1
+  accelerated: false
+  wcrt_bound: 2.59
+  schedulable: true
+- id: 3
+  name: EKF
+  period: 15
+  deadline: 15
+  execution_time: 5.011
+  core: 0
+  processor_type: A57
+  priority: 3
+  accelerated: false
+  wcrt_bound: 5.011
+  schedulable: true
+- id: 4
+  name: SFM
+  period: 33
+  deadline: 33
+  execution_time: 31.055
+  core: 3
+  processor_type: A57
+  priority: 4
+  accelerated: false
+  wcrt_bound: 31.055
+  schedulable: true
+- id: 5
+  name: Lane_detection
+  period: 66
+  deadline: 66
+  execution_time: 42.238
+  core: 5
+  processor_type: Denver
+  priority: 6
+  accelerated: false
+  wcrt_bound: 63.974
+  schedulable: true
+- id: 6
+  name: Detection
+  period: 200
+  deadline: 200
+  execution_time: 4.958
+  core: 0
+  processor_type: A57
+  priority: 0
+  accelerated: true
+  accelerator: GPU
+  accelerator_execution_time: 116.0
+  suspension_time: 116.0
+  wcrt_bound: 186.101
+  schedulable: true
+- id: 7
+  name: Planner
+  period: 15
+  deadline: 15
+  execution_time: 13.939
+  core: 2
+  processor_type: A57
+  priority: 2
+  accelerated: false
+  wcrt_bound: 13.939
+  schedulable: true
+- id: 8
+  name: DASM
+  period: 5
+  deadline: 5
+  execution_time: 1.958
+  core: 1
+  processor_type: A57
+  priority: 5
+  accelerated: false
+  wcrt_bound: 1.958
+  schedulable: true
+links:
+- source: 0
+  target: 1
+- source: 0
+  target: 7
+- source: 1
+  target: 3
+- source: 2
+  target: 1
+- source: 2
+  target: 3
+- source: 2
+  target: 7
+- source: 3
+  target: 7
+- source: 4
+  target: 7
+- source: 5
+  target: 7
+- source: 6
+  target: 7
+- source: 7
+  target: 8
+ECs:
+- - 0
+  - 1
+  - 3
+  - 7
+  - 8
+- - 0
+  - 7
+  - 8
+- - 2
+  - 1
+  - 3
+  - 7
+  - 8
+- - 2
+  - 3
+  - 7
+  - 8
+- - 2
+  - 7
+  - 8
+- - 4
+  - 7
+  - 8
+- - 5
+  - 7
+  - 8
+- - 6
+  - 7
+  - 8
